@@ -5676,7 +5676,7 @@ function promptRoomChatLogin(peer){
     try{
       let r=await fetch('/api/contacts/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:id,action:'login',password:pw.value})});
       let d=await r.json();
-      if(!r.ok||!d.ok){err.style.color='#f87171';err.textContent=d.error||'Login failed';loginBtn.disabled=false;return;}
+      if(!r.ok||!d.ok){authenticatedRooms.delete(id);saveAuthenticatedRooms();err.style.color='#f87171';err.textContent=d.error||'Login failed';loginBtn.disabled=false;return;}
       try{let s=JSON.parse(localStorage.getItem('mc_admin_pw')||'{}');if(remChk.checked&&pw.value)s[id]=pw.value;else delete s[id];localStorage.setItem('mc_admin_pw',JSON.stringify(s));}catch(e){}
       authenticatedRooms.add(id);saveAuthenticatedRooms();ov.remove();
     }catch(e){err.style.color='#f87171';err.textContent='Connection error';loginBtn.disabled=false;}
@@ -7587,12 +7587,11 @@ async def manage_contact_handler(request):
                         commands.send_login_sync(contact, password, min_timeout=8),
                         timeout=30,
                     )
-                if (event is None or event.type == EventType.ERROR) and peer_type == 3 and hasattr(commands, "send_login"):
-                    res = await commands.send_login(contact, password)
-                    if res is not None and res.type != EventType.ERROR:
-                        event = res
-            if event is None or event.type == EventType.ERROR:
-                return web.json_response({"error": "Login failed or timed out. Check the password."}, status=401)
+            login_ok_type = getattr(EventType, "LOGIN_SUCCESS", None)
+            login_fail_type = getattr(EventType, "LOGIN_FAILED", None)
+            if event is None or event.type in {EventType.ERROR, login_fail_type} or (login_ok_type is not None and event.type != login_ok_type):
+                err_msg = "Incorrect password." if (event is not None and event.type == login_fail_type) else "Login failed or timed out. Check the password."
+                return web.json_response({"error": err_msg}, status=401)
             log_to_dash(f"Remote management login to {name}")
             return web.json_response({"ok": True})
         if action == "status":
