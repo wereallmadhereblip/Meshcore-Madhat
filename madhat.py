@@ -3705,13 +3705,29 @@ async def handle_incoming_message(event):
     _is_room = (isinstance(_contact, dict) and str(_contact.get("type", "")) == "3") or packet.get("txt_type") == 2
     room_sender = ""
     query_text = text
+    sig_hex = str(packet.get("signature") or "").strip().lower()
+    if _is_room and sig_hex:
+        for _cid, _centry in app_state["contacts"].items():
+            _c = _centry.get("contact", _centry) if isinstance(_centry, dict) else {}
+            _pk = str(_c.get("public_key", _cid)).lower()
+            if _pk.startswith(sig_hex):
+                room_sender = display_name(_cid, _centry)
+                break
+        if not room_sender:
+            for _pk, _rec in discovered_nodes_by_key.items():
+                if _pk.startswith(sig_hex) and _rec.get("name"):
+                    room_sender = str(_rec["name"]).strip()
+                    break
+        if not room_sender:
+            room_sender = sig_hex.upper()
     if _is_room and ":" in text:
         _prefix, _rest = text.split(":", 1)
         _cand = _prefix.strip()
         if _cand and len(_cand) <= 40:
             if _cand.lower() == str(bot_settings.get("name", "")).strip().lower():
                 return
-            room_sender = _cand
+            if not room_sender:
+                room_sender = _cand
             query_text = _rest.strip() or text
 
     reply = await handle_mesh_probe(query_text, str(sender), packet, info)
