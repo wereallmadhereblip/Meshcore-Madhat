@@ -5846,6 +5846,7 @@ async function ensureRoomSession(peer){
     if(!r.ok||!d.ok){
       authenticatedRooms.delete(id);
       saveAuthenticatedRooms();
+      try{let s=JSON.parse(localStorage.getItem('mc_admin_pw')||'{}');delete s[id];localStorage.setItem('mc_admin_pw',JSON.stringify(s));}catch(e){}
       promptRoomChatLogin(peer);
     }
   }catch(e){}
@@ -5912,7 +5913,7 @@ function promptRoomChatLogin(peer){
     try{
       let r=await fetch('/api/contacts/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:id,action:'login',password:pw.value})});
       let d=await r.json();
-      if(!r.ok||!d.ok){authenticatedRooms.delete(id);saveAuthenticatedRooms();err.style.color='#f87171';err.textContent=d.error||'Login failed';loginBtn.disabled=false;return;}
+      if(!r.ok||!d.ok){authenticatedRooms.delete(id);saveAuthenticatedRooms();try{let s=JSON.parse(localStorage.getItem('mc_admin_pw')||'{}');delete s[id];localStorage.setItem('mc_admin_pw',JSON.stringify(s));}catch(e){}err.style.color='#f87171';err.textContent=d.error||'Login failed';loginBtn.disabled=false;return;}
       try{let s=JSON.parse(localStorage.getItem('mc_admin_pw')||'{}');if(remChk.checked&&pw.value)s[id]=pw.value;else delete s[id];localStorage.setItem('mc_admin_pw',JSON.stringify(s));}catch(e){}
       authenticatedRooms.add(id);saveAuthenticatedRooms();applyRoomLockState(peer);ov.remove();
     }catch(e){err.style.color='#f87171';err.textContent='Connection error';loginBtn.disabled=false;}
