@@ -3807,6 +3807,19 @@ async def handle_advertisement(event):
     elif getattr(event, "type", None) == getattr(EventType, "RX_LOG_DATA", None):
         return
     public_key = payload.get("public_key") or payload.get("pubkey")
+    if not public_key and payload.get("pubkey_prefix"):
+        pref = str(payload["pubkey_prefix"]).lower()
+        for cid, entry in app_state["contacts"].items():
+            c = entry.get("contact", entry) if isinstance(entry, dict) else {}
+            pk_cand = str(c.get("public_key", cid)).lower()
+            if pk_cand.startswith(pref):
+                public_key = pk_cand
+                break
+        if not public_key:
+            for pk_cand in discovered_nodes_by_key:
+                if pk_cand.startswith(pref):
+                    public_key = pk_cand
+                    break
     if not public_key:
         return
     public_key = str(public_key).lower()
