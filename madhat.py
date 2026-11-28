@@ -5867,13 +5867,24 @@ function promptRoomChatLogin(peer){
   let ov=document.createElement('div');
   ov.id='mc-room-login-modal';
   ov.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(4,8,15,0.82);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px';
-  ov.onclick=e=>{if(e.target===ov){ov.remove();applyRoomLockState(peer);}};
+  let exitUnauthedRoom=()=>{
+    ov.remove();
+    selectedNodeId='';
+    let t=document.getElementById('node-chat-title');if(t)t.textContent='Select a node';
+    let d=document.getElementById('node-chat-detail');if(d)d.textContent='Choose a node to view its conversation.';
+    let h=document.getElementById('node-chat-history');if(h){h.replaceChildren();let emp=document.createElement('p');emp.className='map-empty';emp.textContent='No messages in this view yet.';h.appendChild(emp);}
+    let inp=document.getElementById('node-message'),btn=document.getElementById('node-send');
+    if(inp){inp.disabled=true;inp.placeholder='Message selected node';}
+    if(btn)btn.disabled=true;
+    renderConversationTargets('node');
+  };
+  ov.onclick=e=>{if(e.target===ov)exitUnauthedRoom();};
   let card=document.createElement('div');
   card.style.cssText='position:relative;width:100%;max-width:340px;background:#111827;border:1px solid #1f2937;border-radius:10px;box-shadow:0 24px 60px rgba(0,0,0,0.8);padding:24px 22px 20px;color:#f3f4f6;font-family:inherit;text-align:center';
   let closeX=document.createElement('button');
   closeX.type='button';closeX.textContent='×';
   closeX.style.cssText='position:absolute;top:10px;right:12px;background:transparent;border:none;color:#6b7280;font-size:19px;line-height:1;cursor:pointer';
-  closeX.onclick=()=>{ov.remove();applyRoomLockState(peer);};
+  closeX.onclick=exitUnauthedRoom;
   let lockWrap=document.createElement('div');
   lockWrap.style.cssText='display:flex;justify-content:center;margin-bottom:10px';
   lockWrap.innerHTML='<svg viewBox="0 0 24 24" width="28" height="28"><path fill="#9ca3af" d="M8 10V7a4 4 0 1 1 8 0v3h-2V7a2 2 0 1 0-4 0v3H8z"/><rect x="5" y="10" width="14" height="11" rx="2" fill="#f59e0b"/><circle cx="12" cy="15.5" r="1.4" fill="#111827"/></svg>';
