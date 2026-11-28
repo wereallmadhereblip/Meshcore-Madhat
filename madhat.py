@@ -195,6 +195,8 @@ def load_app_config():
         response_length = saved_bot.get("response_length")
         if response_length in RESPONSE_LENGTH_PACKET_LIMITS:
             config["bot"]["response_length"] = response_length
+        if isinstance(saved_bot.get("broadcast"), dict):
+            config["bot"]["broadcast"] = saved_bot["broadcast"]
         if isinstance(saved_bot.get("greet_new_users"), bool):
             config["bot"]["greet_new_users"] = saved_bot["greet_new_users"]
         greet_channel = saved_bot.get("greet_channel")
@@ -1963,6 +1965,93 @@ async def _noaa_exact_hms_loop(get_config_fn, send_channel_fn):
             finally:
                 if (get_config_fn().get("noaa") or {}).get("same_enabled", True):
                     subprocess.run(["sudo", "-n", "systemctl", "start", "noaa-same.service"], capture_output=True)
+
+_NEXT_BOT_BCAST_TS = None
+_LAST_BOT_BCAST_SECS = None
+
+async def trigger_bot_broadcast_now(cfg: dict) -> str:
+    bcfg = ((cfg or {}).get("bot") or {}).get("broadcast") or {}
+    raw_msg = str(bcfg.get("message") or "").strip() or f"{bot_settings['name']} online — DM or mention me anytime!"
+    if raw_msg.lower().startswith("ai:"):
+        prompt = raw_msg[3:].strip() or "Share a brief, friendly status check-in for the local mesh radio network."
+        text = await generate_ai_response("scheduled-broadcast", prompt)
+    else:
+        text = raw_msg
+    targets = [("channel", str(c), "") for c in (bcfg.get("target_channels") or [])]
+    for rm in (bcfg.get("target_room_servers") or []):
+        t = rm.get("target") if isinstance(rm, dict) else rm
+        pw = rm.get("password", "") if isinstance(rm, dict) else ""
+        if t:
+            targets.append(("room", str(t), str(pw or "")))
+    targets += [("node", str(n), "") for n in (bcfg.get("target_nodes") or []) if n]
+    if not targets:
+        raise RuntimeError("Select at least one Channel, Room Server, or Node target first.")
+    if not meshcore_instance or not app_state["is_connected"]:
+        raise RuntimeError("MeshCore radio is not connected.")
+    sent_count = 0
+    for kind, tgt, pw in targets:
+        if kind == "channel":
+            parts = split_reply_into_messages(text, prefix=f"{bot_settings['name']}: ")
+            async with paced_hardware_lock():
+                for part in parts:
+                    res, pending, hops = await send_to_target_with_pending_confirmation(tgt, "channel", part)
+                    if res.type != EventType.ERROR:
+                        m = add_chat_message("channel", tgt, "outgoing", part)
+                        update_chat_message_status(m, "sent")
+                        schedule_delivery_status_update(m, pending, hops)
+                        sent_count += 1
+                    await asyncio.sleep(HARDWARE_SEND_INTERVAL)
+        else:
+            _, contact = find_contact_entry(tgt)
+            if contact is None:
+                continue
+            if kind == "room" and hasattr(meshcore_instance.commands, "send_login_sync"):
+                try:
+                    async with paced_hardware_lock():
+                        sig = inspect.signature(meshcore_instance.commands.send_login_sync)
+                        kw = {"min_timeout": 6, "dst_type": 3} if "dst_type" in sig.parameters else {"min_timeout": 6}
+                        await asyncio.wait_for(meshcore_instance.commands.send_login_sync(contact, pw, **kw), timeout=15)
+                except Exception:
+                    pass
+            parts = split_reply_into_messages(text)
+            async with paced_hardware_lock():
+                for part in parts:
+                    res, pending, hops = await send_to_target_with_pending_confirmation(tgt, "node", part)
+                    if res.type != EventType.ERROR:
+                        m = add_chat_message("node", tgt, "outgoing", part)
+                        update_chat_message_status(m, "sent")
+                        schedule_delivery_status_update(m, pending, hops)
+                        sent_count += 1
+                    await asyncio.sleep(HARDWARE_SEND_INTERVAL)
+    log_to_dash(f"Bot scheduled broadcast sent ({sent_count} packet(s)): {text[:80]}")
+    return text
+
+async def _bot_exact_hms_loop(get_config_fn):
+    global _NEXT_BOT_BCAST_TS, _LAST_BOT_BCAST_SECS
+    while True:
+        await asyncio.sleep(1.0)
+        cfg = get_config_fn()
+        bcfg = ((cfg or {}).get("bot") or {}).get("broadcast") or {}
+        if not bcfg.get("enabled", False):
+            _NEXT_BOT_BCAST_TS = None
+            continue
+        _, total_secs = _parse_noaa_hms(bcfg)
+        if _NEXT_BOT_BCAST_TS is None or _LAST_BOT_BCAST_SECS != total_secs:
+            _LAST_BOT_BCAST_SECS = total_secs
+            _NEXT_BOT_BCAST_TS = time.time() + total_secs
+        if time.time() >= _NEXT_BOT_BCAST_TS:
+            _NEXT_BOT_BCAST_TS = time.time() + total_secs
+            try:
+                await trigger_bot_broadcast_now(cfg)
+            except Exception as _be:
+                log_to_dash(f"Bot scheduled broadcast error: {_be}")
+
+async def bot_broadcast_test_handler(request):
+    try:
+        summary = await trigger_bot_broadcast_now(load_app_config())
+        return web.json_response({"ok": True, "summary": summary})
+    except Exception as err:
+        return web.json_response({"error": str(err)}, status=400)
 
 def sync_noaa_schedule_and_service(noaa_cfg: dict) -> str:
     global _NEXT_NOAA_RUN_TS, _LAST_NOAA_INTERVAL_SECS
@@ -5305,7 +5394,7 @@ async function loadTightvnc(){let status=document.getElementById('tightvnc-statu
 async function setTightvnc(action){let status=document.getElementById('tightvnc-status');status.textContent=`${action==='restart'?'Restarting':'Turning '+action} TightVNC...`;status.dataset.state='';for(let button of document.querySelectorAll('[data-tightvnc-action]'))button.disabled=true;try{let response=await fetch('/api/tightvnc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})}),data=await response.json();if(!response.ok)throw new Error(data.error||'TightVNC operation failed');status.textContent=`TightVNC: ${data.vnc_running?'on':'off'} · noVNC: ${data.novnc_running?'on':'off'} · ${hostUrl(6080,'/vnc.html')}`;status.dataset.state='success'}catch(error){status.textContent=error.message;status.dataset.state='error'}finally{for(let button of document.querySelectorAll('[data-tightvnc-action]'))button.disabled=false}}
 async function loadAppLogs(){let output=document.getElementById('app-log-output');try{let response=await fetch('/api/logs'),data=await response.json();output.textContent=(data.logs||[]).join('\n')||'No log entries.';output.scrollTop=output.scrollHeight}catch(error){output.textContent=error.message}}
 async function clearAppLogs(){if(!confirm('Delete all stored logs?'))return;let status=document.getElementById('app-log-status');try{let response=await fetch('/api/logs',{method:'DELETE'});if(!response.ok)throw new Error((await response.json()).error||'Failed');status.textContent='Logs cleared.';loadAppLogs()}catch(error){status.textContent=error.message}}
-function syncConfigControls(){let colorSelect=document.getElementById('theme-select'),savedClassicTheme=null;try{savedClassicTheme=localStorage.getItem('meshcore-classic-theme')}catch(error){}let validSavedClassicTheme=[...colorSelect.options].some(option=>option.value===savedClassicTheme),classicTheme=appConfig.theme==='tron'?(validSavedClassicTheme?savedClassicTheme:'midnight'):appConfig.theme;colorSelect.value=classicTheme;document.getElementById('weather-city').value=appConfig.weather.city;document.getElementById('weather-state').value=appConfig.weather.state;document.getElementById('bot-name').value=appConfig.bot.name;let pRaw=String(appConfig.bot.personality||'default').toLowerCase();document.getElementById('bot-personality').value=pRaw.includes('tars')?'tars':((pRaw.includes('costanza')||pRaw.includes('george'))?'costanza':(pRaw.includes('stewie')?'stewie':'default'));document.getElementById('bot-response-length').value=appConfig.bot.response_length;document.getElementById('ollama-schedule-enabled').checked=appConfig.ollama.schedule_enabled;document.getElementById('ollama-schedule-start').value=appConfig.ollama.start_time;document.getElementById('ollama-schedule-end').value=appConfig.ollama.end_time;document.getElementById('auto-update-enabled').checked=appConfig.auto_update.enabled;updateKnownDevicesList();syncNoaaControls();applyTheme(appConfig.theme,false)}
+function syncConfigControls(){let colorSelect=document.getElementById('theme-select'),savedClassicTheme=null;try{savedClassicTheme=localStorage.getItem('meshcore-classic-theme')}catch(error){}let validSavedClassicTheme=[...colorSelect.options].some(option=>option.value===savedClassicTheme),classicTheme=appConfig.theme==='tron'?(validSavedClassicTheme?savedClassicTheme:'midnight'):appConfig.theme;colorSelect.value=classicTheme;document.getElementById('weather-city').value=appConfig.weather.city;document.getElementById('weather-state').value=appConfig.weather.state;document.getElementById('bot-name').value=appConfig.bot.name;let pRaw=String(appConfig.bot.personality||'default').toLowerCase();document.getElementById('bot-personality').value=pRaw.includes('tars')?'tars':((pRaw.includes('costanza')||pRaw.includes('george'))?'costanza':(pRaw.includes('stewie')?'stewie':'default'));document.getElementById('bot-response-length').value=appConfig.bot.response_length;document.getElementById('ollama-schedule-enabled').checked=appConfig.ollama.schedule_enabled;document.getElementById('ollama-schedule-start').value=appConfig.ollama.start_time;document.getElementById('ollama-schedule-end').value=appConfig.ollama.end_time;document.getElementById('auto-update-enabled').checked=appConfig.auto_update.enabled;updateKnownDevicesList();syncNoaaControls();syncBotBroadcastControls();applyTheme(appConfig.theme,false)}
 const weatherIcons={sun:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>',partly:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="16" cy="7" r="3"/><path d="M16 2v1m0 8v1m5-5h-1m-8 0h-1M5 19h12a3 3 0 0 0 .3-6A5 5 0 0 0 8 11.5 3.8 3.8 0 0 0 5 19Z"/></svg>',cloud:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h13a4 4 0 0 0 .4-8A6 6 0 0 0 7 9.5 4.8 4.8 0 0 0 5 19Z"/></svg>',fog:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14h13a3.5 3.5 0 0 0 .3-7A5.5 5.5 0 0 0 7 6 4 4 0 0 0 5 14Zm-2 4h14m-10 3h14"/></svg>',rain:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15h13a3.5 3.5 0 0 0 .3-7A5.5 5.5 0 0 0 7 7 4 4 0 0 0 5 15Zm2 3-1 2m7-2-1 2m7-2-1 2"/></svg>',snow:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14h13a3.5 3.5 0 0 0 .3-7A5.5 5.5 0 0 0 7 6 4 4 0 0 0 5 14Zm2 4h.01M12 19h.01M18 18h.01"/></svg>',storm:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14h13a3.5 3.5 0 0 0 .3-7A5.5 5.5 0 0 0 7 6 4 4 0 0 0 5 14Zm8 1-3 4h3l-1 3 4-5h-3l1-2"/></svg>'};
 function weatherIconName(code){if(code===null||code===undefined||!Number.isFinite(Number(code)))return 'cloud';code=Number(code);if(code===0)return 'sun';if(code===1||code===2)return 'partly';if(code===45||code===48)return 'fog';if(code===51||code===53||code===55||code===56||code===57||code===61||code===63||code===65||code===66||code===67||code===80||code===81||code===82)return 'rain';if(code===71||code===73||code===75||code===77||code===85||code===86)return 'snow';if(code===95||code===96||code===99)return 'storm';return 'cloud'}
 function renderWeatherIcon(code,condition='Weather condition unavailable'){let icon=document.getElementById('weather-icon');icon.innerHTML=weatherIcons[weatherIconName(code)]||weatherIcons.cloud;icon.setAttribute('aria-label',condition);icon.title=condition}
@@ -5404,6 +5493,98 @@ document.addEventListener("click",e=>{
   let inp=document.getElementById("noaa-target-search"),sug=document.getElementById("noaa-target-suggestions");
   if(sug&&inp&&!sug.contains(e.target)&&e.target!==inp)sug.hidden=true;
 });
+let _botSelectedTargets=[];
+function renderBotSelectedTargets(){
+  let box=document.getElementById("bot-selected-targets");if(!box)return;
+  box.replaceChildren();
+  if(!_botSelectedTargets.length){
+    let empty=document.createElement("p");empty.className="map-empty";empty.style.margin="0";
+    empty.textContent="No targets selected. Search below to add a channel, room server, or node.";
+    box.appendChild(empty);return;
+  }
+  _botSelectedTargets.forEach((item,idx)=>{
+    let row=document.createElement("div");
+    row.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:rgba(255,255,255,0.03)";
+    let badge=document.createElement("span");
+    badge.style.cssText="font-size:11px;padding:2px 6px;border-radius:4px;background:rgba(54,209,220,0.18);color:#7fe8f0;text-transform:uppercase;font-weight:600";
+    badge.textContent=item.kind==="channel"?"Channel":(item.kind==="room"?"Room Server":"Node");
+    let lbl=document.createElement("span");lbl.style.cssText="font-size:13px;font-weight:500;flex:1;min-width:140px";
+    lbl.textContent=item.label;
+    row.append(badge,lbl);
+    if(item.kind==="room"){
+      let pw=document.createElement("input");pw.type="password";pw.placeholder="Room password (optional)";
+      pw.value=item.password||"";pw.style.width="165px";
+      pw.oninput=()=>{_botSelectedTargets[idx].password=pw.value;};
+      row.appendChild(pw);
+    }
+    let rm=document.createElement("button");rm.type="button";rm.className="secondary";rm.textContent="Remove";
+    rm.style.cssText="padding:3px 8px;font-size:11px";
+    rm.onclick=()=>{_botSelectedTargets.splice(idx,1);renderBotSelectedTargets();};
+    row.appendChild(rm);box.appendChild(row);
+  });
+}
+function renderBotTargetSuggestions(){
+  let inp=document.getElementById("bot-target-search"),sug=document.getElementById("bot-target-suggestions");
+  if(!inp||!sug)return;
+  let q=inp.value.trim().toLowerCase();
+  let cands=_noaaAllCandidates().filter(c=>!_botSelectedTargets.some(s=>s.kind===c.kind&&s.target.toLowerCase()===c.target.toLowerCase()));
+  if(q)cands=cands.filter(c=>c.label.toLowerCase().includes(q)||c.target.toLowerCase().includes(q)||c.kind.includes(q));
+  sug.replaceChildren();
+  if(!cands.length){sug.hidden=true;return;}
+  cands.slice(0,25).forEach(c=>{
+    let btn=document.createElement("button");btn.type="button";btn.className="secondary";
+    btn.style.cssText="text-align:left;padding:6px 8px;font-size:12px;display:flex;justify-content:space-between;align-items:center";
+    btn.innerHTML=`<span>${c.label}</span><small style="opacity:0.7">${c.kind==="channel"?"Channel":(c.kind==="room"?"Room Server":"Node")}</small>`;
+    btn.onclick=()=>{_botSelectedTargets.push({kind:c.kind,target:c.target,label:c.label,password:""});inp.value="";sug.hidden=true;renderBotSelectedTargets();};
+    sug.appendChild(btn);
+  });
+  sug.hidden=false;
+}
+document.addEventListener("click",e=>{
+  let inp=document.getElementById("bot-target-search"),sug=document.getElementById("bot-target-suggestions");
+  if(sug&&inp&&!sug.contains(e.target)&&e.target!==inp)sug.hidden=true;
+});
+function syncBotBroadcastControls(){
+  let b=((appConfig&&appConfig.bot)&&appConfig.bot.broadcast)||{enabled:false,broadcast_every:"01:00:00",message:"",target_channels:[]};
+  let elEn=document.getElementById("bot-bcast-enabled");if(!elEn)return;
+  elEn.checked=!!b.enabled;
+  let hms=document.getElementById("bot-bcast-hms");if(hms)hms.value=b.broadcast_every||"01:00:00";
+  let msg=document.getElementById("bot-bcast-msg");if(msg)msg.value=b.message||"";
+  let cands=_noaaAllCandidates();
+  let findLbl=(kind,t)=>{let m=cands.find(c=>c.kind===kind&&c.target.toLowerCase()===String(t).toLowerCase());return m?m.label:String(t);};
+  _botSelectedTargets=[];
+  (Array.isArray(b.target_channels)?b.target_channels:[]).forEach(c=>_botSelectedTargets.push({kind:"channel",target:String(c),label:findLbl("channel",c),password:""}));
+  (Array.isArray(b.target_room_servers)?b.target_room_servers:[]).forEach(r=>{
+    let t=typeof r==="string"?r:String(r.target||""),pw=typeof r==="string"?"":String(r.password||"");
+    if(t)_botSelectedTargets.push({kind:"room",target:t,label:findLbl("room",t),password:pw});
+  });
+  (Array.isArray(b.target_nodes)?b.target_nodes:[]).forEach(nd=>{
+    let t=typeof nd==="string"?nd:String(nd.target||"");
+    if(t)_botSelectedTargets.push({kind:"node",target:t,label:findLbl("node",t),password:""});
+  });
+  renderBotSelectedTargets();
+}
+async function saveBotBroadcastSettings(e){
+  e.preventDefault();
+  let target_channels=_botSelectedTargets.filter(x=>x.kind==="channel").map(x=>Number(x.target));
+  let target_room_servers=_botSelectedTargets.filter(x=>x.kind==="room").map(x=>({target:x.target,password:x.password||""}));
+  let target_nodes=_botSelectedTargets.filter(x=>x.kind==="node").map(x=>x.target);
+  let rawHms=(document.getElementById("bot-bcast-hms")?.value||"01:00:00").trim();
+  let p=rawHms.split(":").map(x=>Math.max(0,parseInt(x,10)||0));
+  let pad=v=>String(v).padStart(2,"0");
+  let broadcast_every=`${pad(Math.min(99,p.at(0)||0))}:${pad(Math.min(59,p.at(1)||0))}:${pad(Math.min(59,p.at(2)||0))}`;
+  let broadcast={enabled:document.getElementById("bot-bcast-enabled").checked,broadcast_every,message:document.getElementById("bot-bcast-msg").value.trim(),target_channels,target_room_servers,target_nodes};
+  await saveAppConfig({...appConfig,bot:{...appConfig.bot,broadcast}},"bot-bcast-status");
+}
+async function runBotBroadcastNow(){
+  let btn=document.getElementById("bot-bcast-test-btn"),st=document.getElementById("bot-bcast-status");
+  btn.disabled=true;st.dataset.state="";st.textContent="Broadcasting now...";
+  try{
+    let r=await fetch("/api/bot-broadcast-test",{method:"POST"}),d=await r.json();
+    if(!r.ok)throw new Error(d.error||"Failed");
+    st.dataset.state="success";st.textContent="Sent: "+d.summary;
+  }catch(err){st.dataset.state="error";st.textContent=err.message;}finally{btn.disabled=false;}
+}
 function syncNoaaControls(){
   let n=(appConfig&&appConfig.noaa)||{enabled:true,frequency:"162.475M",gain:40,same_codes:["009003"],target_channels:Array.of(5)};
   let elEn=document.getElementById("noaa-enabled");if(!elEn)return;
@@ -5473,7 +5654,7 @@ function botTerminalLine(cls,text){let out=document.getElementById('bot-terminal
 async function typewriterEffect(element,text,speed=30){let index=0;element.textContent='';return new Promise(resolve=>{let interval=setInterval(()=>{if(index<text.length){element.textContent+=text[index];element.parentElement.scrollTop=element.parentElement.scrollHeight;index++}else{clearInterval(interval);resolve()}},speed)})}
 async function sendBotTerminal(event){event.preventDefault();let input=document.getElementById('bot-terminal-text'),send=document.getElementById('bot-terminal-send'),message=input.value.trim();if(!message)return;input.value='';botTerminalLine('you','> '+message);send.disabled=true;let pending=botTerminalLine('sys','thinking...');try{let response=await fetch('/api/bot-console',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message})}),data=await response.json();pending.remove();if(!response.ok)throw new Error(data.error||'Request failed');let botLine=botTerminalLine('bot','');await typewriterEffect(botLine,data.reply||'(no reply)',30)}catch(error){pending.remove();botTerminalLine('err','Error: '+error.message)}finally{send.disabled=false;input.focus()}}
 async function clearBotTerminal(){document.getElementById('bot-terminal-output').replaceChildren();try{await fetch('/api/bot-console',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reset:true})})}catch(error){}}
-async function saveBotSettings(event){event.preventDefault();let name=document.getElementById('bot-name').value.trim(),personality=document.getElementById('bot-personality').value.trim(),responseLength=document.getElementById('bot-response-length').value,greetNewUsers=document.getElementById('bot-greet-new-users').checked,statusMessage=document.getElementById('bot-settings-status');if(!name||!personality){statusMessage.textContent='Enter a bot name and personality.';statusMessage.dataset.state='error';return}await saveAppConfig({...appConfig,bot:{name,personality,response_length:responseLength,greet_new_users:greetNewUsers}},'bot-settings-status')}
+async function saveBotSettings(event){event.preventDefault();let name=document.getElementById('bot-name').value.trim(),personality=document.getElementById('bot-personality').value.trim(),responseLength=document.getElementById('bot-response-length').value,greetNewUsers=document.getElementById('bot-greet-new-users').checked,statusMessage=document.getElementById('bot-settings-status');if(!name||!personality){statusMessage.textContent='Enter a bot name and personality.';statusMessage.dataset.state='error';return}await saveAppConfig({...appConfig,bot:{...appConfig.bot,name,personality,response_length:responseLength,greet_new_users:greetNewUsers}},'bot-settings-status')}
 async function changeDashboardPassword(event){event.preventDefault();let form=event.currentTarget,currentPassword=document.getElementById('dashboard-current-password').value,newPassword=document.getElementById('dashboard-new-password').value,confirmPassword=document.getElementById('dashboard-confirm-password').value,statusMessage=document.getElementById('dashboard-password-status'),submitButton=form.querySelector('button[type="submit"]');statusMessage.dataset.state='';if(newPassword!==confirmPassword){statusMessage.textContent='New passwords do not match.';statusMessage.dataset.state='error';return}submitButton.disabled=true;statusMessage.textContent='Changing dashboard password...';try{let response=await fetch('/api/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current_password:currentPassword,new_password:newPassword,confirm_password:confirmPassword})}),data=await response.json();if(!response.ok)throw new Error(data.error||'Password could not be changed');statusMessage.textContent='Dashboard password changed.';statusMessage.dataset.state='success'}catch(error){statusMessage.textContent=error.message;statusMessage.dataset.state='error'}finally{form.reset();submitButton.disabled=false}}
 async function saveGreetingSetting(enabled){let checkbox=document.getElementById('bot-greet-new-users'),statusMessage=document.getElementById('bot-settings-status');if(enabled&&!appConfig.bot.greet_channel){checkbox.checked=false;statusMessage.textContent='Send /greet on in the channel where you want greetings sent.';statusMessage.dataset.state='error';return}await saveAppConfig({...appConfig,bot:{...appConfig.bot,greet_new_users:enabled}},'bot-settings-status')}
 async function saveWeatherLocation(event){event.preventDefault();let city=document.getElementById('weather-city').value.trim(),state=document.getElementById('weather-state').value.trim();if(!city){let statusMessage=document.getElementById('weather-settings-status');statusMessage.textContent='Enter a city.';statusMessage.dataset.state='error';return}await saveAppConfig({...appConfig,weather:{city,state}},'weather-settings-status');if(document.getElementById('weather-settings-status').dataset.state==='success')loadLocalWeather()}
@@ -6202,7 +6383,7 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 <div class="settings-item"><label for="bot-response-length">Response length</label><select id="bot-response-length" name="response_length"><option value="short">Short (up to 3 packets)</option><option value="medium">Medium (up to 6 packets)</option><option value="long">Long (up to 12 packets)</option></select><p class="settings-description">Caps how many mesh-radio packets a direct message or channel reply can use, so long answers don't flood the network.</p></div>
 <div class="settings-actions"><button type="submit">Save bot settings</button><p id="bot-settings-status" class="preferences-status" aria-live="polite"></p></div>
 </form>
-<div class="bot-terminal" id="bot-terminal"><div class="bot-terminal-bar"><span>BOT TERMINAL</span><span class="bot-terminal-note">Local test chat &middot; not sent to the MeshCore device</span><button type="button" onclick="clearBotTerminal()">Clear</button></div><div class="bot-terminal-output" id="bot-terminal-output" role="log" aria-live="polite"></div><form class="bot-terminal-input" onsubmit="sendBotTerminal(event)"><span>&gt;</span><input id="bot-terminal-text" autocomplete="off" maxlength="2000" placeholder="Ask the model something..."><button type="submit" id="bot-terminal-send">Send</button></form></div>
+<hr style="margin:18px 0;opacity:0.2"><form class="weather-settings-layout" onsubmit="saveBotBroadcastSettings(event)"><h3 style="margin:0 0 8px">Bot Scheduled Broadcast</h3><label class="settings-item-full"><input type="checkbox" id="bot-bcast-enabled"> Enable scheduled bot broadcast</label><label for="bot-bcast-hms">Broadcast Every (HH:MM:SS)<input id="bot-bcast-hms" value="01:00:00" placeholder="01:00:00" pattern="\d{1,2}:\d{2}:\d{2}"></label><label class="settings-item-full" for="bot-bcast-msg">Broadcast Message or AI Prompt<input id="bot-bcast-msg" maxlength="500" placeholder="e.g. MeshCore AI Bot online! (or prefix with ai: for a fresh AI message each run)"></label><div class="settings-item-full"><label for="bot-target-search" style="font-weight:600">Broadcast Targets (Channels, Room Servers &amp; Nodes)</label><p class="settings-description" style="margin:2px 0 8px">Search channels, room servers, or nodes to build your bot broadcast target list.</p><div id="bot-selected-targets" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px"></div><div style="position:relative"><input id="bot-target-search" autocomplete="off" placeholder="Search channels, room servers, or nodes to add..." oninput="renderBotTargetSuggestions()" onfocus="renderBotTargetSuggestions()"><div id="bot-target-suggestions" hidden style="margin-top:4px;max-height:210px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;background:var(--panel-bg);padding:4px;display:flex;flex-direction:column;gap:4px"></div></div></div><div class="settings-actions"><button type="submit">Save bot broadcast</button><button type="button" class="secondary" id="bot-bcast-test-btn" onclick="runBotBroadcastNow()">Broadcast Now</button><p id="bot-bcast-status" class="preferences-status" aria-live="polite"></p></div></form><hr style="margin:18px 0;opacity:0.2"><div class="bot-terminal" id="bot-terminal"><div class="bot-terminal-bar"><span>BOT TERMINAL</span><span class="bot-terminal-note">Local test chat &middot; not sent to the MeshCore device</span><button type="button" onclick="clearBotTerminal()">Clear</button></div><div class="bot-terminal-output" id="bot-terminal-output" role="log" aria-live="polite"></div><form class="bot-terminal-input" onsubmit="sendBotTerminal(event)"><span>&gt;</span><input id="bot-terminal-text" autocomplete="off" maxlength="2000" placeholder="Ask the model something..."><button type="submit" id="bot-terminal-send">Send</button></form></div>
 </section>
 <section id="settings-tightvnc-panel" class="settings-tab-panel" hidden>
 <div class="settings-grid">
@@ -8479,6 +8660,7 @@ async def on_startup(app):
     app["ollama_task"] = asyncio.create_task(update_available_models())
     app["ollama_schedule_task"] = asyncio.create_task(ollama_schedule_loop())
     app["connection_task"] = asyncio.create_task(auto_connect_hardware())
+    app["bot_bcast_task"] = asyncio.create_task(_bot_exact_hms_loop(lambda: globals().get("app_config", {})))
     app["noaa_task"] = asyncio.create_task(_noaa_exact_hms_loop(lambda: globals().get("app_config", {}), send_noaa_channel_message))
 
 
@@ -9081,6 +9263,7 @@ def create_app():
     app.router.add_post("/api/update", update_app_handler)
     app.router.add_get("/api/update/check", check_for_update_handler)
     app.router.add_post("/api/bot-console", bot_console_handler)
+    app.router.add_post("/api/bot-broadcast-test", bot_broadcast_test_handler)
     app.router.add_post("/api/ollama/toggle", ollama_toggle_handler)
     app.router.add_get("/api/ollama/models", ollama_models_handler)
     app.router.add_get("/api/ollama/models/progress", ollama_model_progress_handler)
