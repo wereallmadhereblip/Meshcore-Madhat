@@ -1295,6 +1295,14 @@ async def refresh_contacts():
                 contacts = await get_contacts_snapshot(instance)
             if instance is meshcore_instance and app_state["is_connected"]:
                 app_state["contacts"] = contacts
+                try:
+                    cache_p = Path("/root/Meshcore-Ollama-bot/peers_cache.json")
+                    cache_p.write_text(json.dumps({
+                        "contacts": contacts,
+                        "channels": app_state.get("channels", []),
+                    }), encoding="utf-8")
+                except Exception:
+                    pass
             return
         except ContactRetrievalError as error:
             payload = error.payload
@@ -6346,7 +6354,7 @@ function applyMusicSetting(){let enabled=musicEnabled(),toggle=document.getEleme
 function saveMusicSetting(){try{localStorage.setItem('meshcore-music-enabled',document.getElementById('music-toggle').checked?'on':'off')}catch(error){}applyMusicSetting()}
 function applyBannerVisibility(){let prefs={link:true,battery:true,weather:true,time:true};try{prefs={...prefs,...JSON.parse(localStorage.getItem('meshcore-banner-visibility')||'{}')}}catch(error){}let map={link:'banner-item-link',battery:'banner-item-battery',weather:'banner-item-weather',time:'banner-item-time'};for(let key of Object.keys(map)){let item=document.getElementById(map[key]);if(item)item.hidden=!prefs[key];let checkbox=document.getElementById('banner-toggle-'+key);if(checkbox)checkbox.checked=prefs[key]}}
 function saveBannerVisibility(){let prefs={link:document.getElementById('banner-toggle-link').checked,battery:document.getElementById('banner-toggle-battery').checked,weather:document.getElementById('banner-toggle-weather').checked,time:document.getElementById('banner-toggle-time').checked};try{localStorage.setItem('meshcore-banner-visibility',JSON.stringify(prefs))}catch(error){}applyBannerVisibility()}
-window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();status();peers();loadAppConfig();loadOllamaModels();initConsoleDock();applyBannerVisibility();applyAdvertsVisibility();applyMusicSetting();syncNotificationControl();initTronLayout();if(document.body.dataset.theme==='tron'&&!window.isCompactDevice())showView('nodes');pollNoiseFloor();setInterval(pollNoiseFloor,2000);pollCpuTemp();setInterval(pollCpuTemp,2000);setInterval(refreshActiveHistory,3000);setInterval(loadLocalWeather,30*60*1000)});setInterval(status,2000);setInterval(peers,10000);
+window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();status();peers();loadAppConfig();setTimeout(loadOllamaModels,2500);setTimeout(()=>{status();peers();},1500);setTimeout(()=>{status();peers();},3500);setTimeout(peers,6000);initConsoleDock();applyBannerVisibility();applyAdvertsVisibility();applyMusicSetting();syncNotificationControl();initTronLayout();if(document.body.dataset.theme==='tron'&&!window.isCompactDevice())showView('nodes');pollNoiseFloor();setInterval(pollNoiseFloor,2000);pollCpuTemp();setInterval(pollCpuTemp,2000);setInterval(refreshActiveHistory,3000);setInterval(loadLocalWeather,30*60*1000)});setInterval(status,2000);setInterval(peers,10000);
 </script></head><body data-theme="__INITIAL_THEME__">
 <header class="dashboard-header">
 <div class="brand-lockup"><img class="dashboard-logo" src="/dashboard-logo.png" alt="Dashboard logo"><div class="brand-copy"><span class="header-label">MESHCORE + OLLAMA</span><h1>DASHBOARD</h1></div></div>
@@ -8698,6 +8706,16 @@ async def auto_connect_hardware():
 
 
 async def on_startup(app):
+    try:
+        cache_p = Path("/root/Meshcore-Ollama-bot/peers_cache.json")
+        if cache_p.exists():
+            cached = json.loads(cache_p.read_text(encoding="utf-8"))
+            if isinstance(cached.get("contacts"), dict) and not app_state.get("contacts"):
+                app_state["contacts"] = cached["contacts"]
+            if isinstance(cached.get("channels"), list) and not app_state.get("channels"):
+                app_state["channels"] = cached["channels"]
+    except Exception:
+        pass
     app["telemetry_task"] = asyncio.create_task(telemetry_loop())
     app["ollama_task"] = asyncio.create_task(update_available_models())
     app["ollama_schedule_task"] = asyncio.create_task(ollama_schedule_loop())
