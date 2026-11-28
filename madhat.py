@@ -1295,14 +1295,7 @@ async def refresh_contacts():
                 contacts = await get_contacts_snapshot(instance)
             if instance is meshcore_instance and app_state["is_connected"]:
                 app_state["contacts"] = contacts
-                try:
-                    cache_p = Path("/root/Meshcore-Ollama-bot/peers_cache.json")
-                    cache_p.write_text(json.dumps({
-                        "contacts": contacts,
-                        "channels": app_state.get("channels", []),
-                    }), encoding="utf-8")
-                except Exception:
-                    pass
+                _persist_peers_cache()
             return
         except ContactRetrievalError as error:
             payload = error.payload
@@ -4629,6 +4622,10 @@ async def connect_hardware():
                         log_to_dash(f"Using PIN for pairing...")
                     try:
                         try:
+                            subprocess.run(["bluetoothctl", "disconnect", app_state["ble_mac"]], capture_output=True, timeout=3)
+                        except Exception:
+                            pass
+                        try:
                             from bleak import BleakScanner
                             await BleakScanner.find_device_by_address(app_state["ble_mac"], timeout=4.0)
                         except Exception:
@@ -7381,7 +7378,18 @@ async def check_for_update_handler(request):
     })
 
 
+def _persist_peers_cache():
+    try:
+        if app_state.get("contacts") or app_state.get("channels"):
+            Path("/root/Meshcore-Ollama-bot/peers_cache.json").write_text(
+                json.dumps({"contacts": app_state.get("contacts", {}), "channels": app_state.get("channels", [])}),
+                encoding="utf-8",
+            )
+    except Exception:
+        pass
+
 async def peers_handler(request):
+    _persist_peers_cache()
     # The dashboard polls this endpoint every 10s; forcing a fresh device
     # fetch each time competes with telemetry_loop's own refresh and floods
     # the radio with get_contacts calls, which was tripping ERR_CODE_BAD_STATE.
