@@ -5805,8 +5805,13 @@ async function ensureRoomSession(peer){
   let id=String(peer.id);
   try{
     let saved=JSON.parse(localStorage.getItem('mc_admin_pw')||'{}');
-    if(id in saved){
-      await fetch('/api/contacts/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:id,action:'login',password:saved[id]})});
+    let pw=(id in saved)?saved[id]:'';
+    let r=await fetch('/api/contacts/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:id,action:'login',password:pw})});
+    let d=await r.json();
+    if(!r.ok||!d.ok){
+      authenticatedRooms.delete(id);
+      saveAuthenticatedRooms();
+      promptRoomChatLogin(peer);
     }
   }catch(e){}
 }
