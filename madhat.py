@@ -3700,9 +3700,25 @@ async def handle_incoming_message(event):
     record_trace_event("direct", "inbound", resolved_sender)
     log_to_dash(f"Received DM from {sender}: {text}")
 
-    reply = await handle_mesh_probe(text, str(sender), packet, info)
+    _entry = app_state["contacts"].get(resolved_sender)
+    _contact = _entry.get("contact", _entry) if isinstance(_entry, dict) else {}
+    _is_room = (isinstance(_contact, dict) and str(_contact.get("type", "")) == "3") or packet.get("txt_type") == 2
+    room_sender = ""
+    query_text = text
+    if _is_room and ":" in text:
+        _prefix, _rest = text.split(":", 1)
+        _cand = _prefix.strip()
+        if _cand and len(_cand) <= 40:
+            if _cand.lower() == str(bot_settings.get("name", "")).strip().lower():
+                return
+            room_sender = _cand
+            query_text = _rest.strip() or text
+
+    reply = await handle_mesh_probe(query_text, str(sender), packet, info)
     if reply is None:
-        reply = await generate_ai_response(sender, text)
+        reply = await generate_ai_response(f"{resolved_sender}:{room_sender}" if room_sender else sender, query_text)
+    if room_sender and reply and not str(reply).startswith(f"@[{room_sender}]"):
+        reply = f"@[{room_sender}] {reply}"
     log_to_dash(f"AI reply: {reply}")
     dm_limit = max(6, current_reply_packet_limit()) if text.strip().lower().startswith('/help') else current_reply_packet_limit()
     reply_parts = split_reply_into_messages(reply, max_parts=dm_limit)
