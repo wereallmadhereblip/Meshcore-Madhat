@@ -8747,6 +8747,10 @@ async def on_startup(app):
 
 
 async def on_cleanup(app):
+    try:
+        await asyncio.wait_for(disconnect_hardware(), timeout=4.0)
+    except Exception:
+        pass
     for task in (
         app["connection_task"], app["telemetry_task"], app["ollama_task"],
         app["ollama_schedule_task"], app["noaa_task"],
