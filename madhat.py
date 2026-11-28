@@ -4588,6 +4588,11 @@ async def connect_hardware():
                     if ble_pin:
                         log_to_dash(f"Using PIN for pairing...")
                     try:
+                        try:
+                            from bleak import BleakScanner
+                            await BleakScanner.find_device_by_address(app_state["ble_mac"], timeout=4.0)
+                        except Exception:
+                            pass
                         async with ble_pairing_agent(ble_pin):
                             meshcore_instance = await MeshCore.create_ble(app_state["ble_mac"], pin=ble_pin)
                     except Exception as e:
