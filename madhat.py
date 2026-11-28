@@ -4622,10 +4622,6 @@ async def connect_hardware():
                         log_to_dash(f"Using PIN for pairing...")
                     try:
                         try:
-                            subprocess.run(["bluetoothctl", "disconnect", app_state["ble_mac"]], capture_output=True, timeout=3)
-                        except Exception:
-                            pass
-                        try:
                             from bleak import BleakScanner
                             await BleakScanner.find_device_by_address(app_state["ble_mac"], timeout=4.0)
                         except Exception:
@@ -7814,20 +7810,26 @@ async def manage_contact_handler(request):
         if action == "login":
             password = str(data.get("password", ""))
             peer_type = int(contact.get("type") or 2)
-            async with paced_hardware_lock():
-                sig = inspect.signature(commands.send_login_sync)
-                if "dst_type" in sig.parameters:
-                    event = await asyncio.wait_for(
-                        commands.send_login_sync(contact, password, min_timeout=8, dst_type=peer_type),
-                        timeout=30,
-                    )
-                else:
-                    event = await asyncio.wait_for(
-                        commands.send_login_sync(contact, password, min_timeout=8),
-                        timeout=30,
-                    )
             login_ok_type = getattr(EventType, "LOGIN_SUCCESS", None)
             login_fail_type = getattr(EventType, "LOGIN_FAILED", None)
+            async with paced_hardware_lock():
+                if hasattr(commands, "_send_login_raw") and hasattr(meshcore_instance, "dispatcher") and login_ok_type and login_fail_type:
+                    res = await commands._send_login_raw(contact, password)
+                    if res is None or res.type == EventType.ERROR:
+                        event = res
+                    else:
+                        t_out = max(10.0, float((res.payload or {}).get("suggested_timeout", 8000)) / 800.0)
+                        t_ok = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(login_ok_type, timeout=t_out))
+                        t_fail = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(login_fail_type, timeout=t_out))
+                        done, pending = await asyncio.wait({t_ok, t_fail}, return_when=asyncio.FIRST_COMPLETED)
+                        for pt in pending:
+                            pt.cancel()
+                        event = next(iter(done)).result() if done else None
+                else:
+                    event = await asyncio.wait_for(
+                        commands.send_login_sync(contact, password, min_timeout=10),
+                        timeout=30,
+                    )
             if event is None or event.type in {EventType.ERROR, login_fail_type} or (login_ok_type is not None and event.type != login_ok_type):
                 err_msg = "Incorrect password." if (event is not None and event.type == login_fail_type) else "Login failed or timed out. Check the password."
                 return web.json_response({"error": err_msg}, status=401)
