@@ -5867,8 +5867,13 @@ async function ensureRoomSession(peer){
   let id=String(peer.id);
   try{
     let saved=JSON.parse(localStorage.getItem('mc_admin_pw')||'{}');
-    if(id in saved){
-      await fetch('/api/contacts/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:id,action:'login',password:saved[id]})});
+    let pw=(id in saved)?saved[id]:'hello';
+    let r=await fetch('/api/contacts/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:id,action:'login',password:pw})});
+    let d=await r.json();
+    if(!r.ok||!d.ok){
+      authenticatedRooms.delete(id);
+      saveAuthenticatedRooms();
+      promptRoomChatLogin(peer);
     }
   }catch(e){}
 }
@@ -7867,12 +7872,9 @@ async def manage_contact_handler(request):
                         commands.send_login_sync(contact, password, min_timeout=8),
                         timeout=30,
                     )
-                if (event is None or event.type == EventType.ERROR) and peer_type == 3 and hasattr(commands, "send_login"):
-                    res = await commands.send_login(contact, password)
-                    if res is not None and res.type != EventType.ERROR:
-                        event = res
+            login_ok_type = getattr(EventType, "LOGIN_SUCCESS", None)
             login_fail_type = getattr(EventType, "LOGIN_FAILED", None)
-            if event is None or event.type in {EventType.ERROR, login_fail_type}:
+            if event is None or event.type in {EventType.ERROR, login_fail_type} or (login_ok_type is not None and event.type != login_ok_type):
                 err_msg = "Incorrect password." if (event is not None and event.type == login_fail_type) else "Login failed or timed out. Check the password."
                 return web.json_response({"error": err_msg}, status=401)
             log_to_dash(f"Remote management login to {name}")
