@@ -4024,6 +4024,8 @@ async def handle_advertisement(event):
         if str(incoming_advert_events[_idx].get("public_key", "")).lower() == public_key:
             del incoming_advert_events[_idx]
     incoming_advert_events.append(rec)
+    if public_key in (app_config.get("room_passwords") or {}):
+        asyncio.create_task(auto_relogin_saved_rooms(public_key))
 
 
 async def handle_new_contact(event):
@@ -4635,6 +4637,34 @@ async def ble_pairing_agent(pin):
             bus.disconnect()
 
 
+async def auto_relogin_saved_rooms(only_pk: str = ""):
+    if not meshcore_instance or not app_state.get("is_connected"):
+        return
+    r_pws = app_config.get("room_passwords") or {}
+    if not isinstance(r_pws, dict) or not r_pws:
+        return
+    commands = getattr(meshcore_instance, "commands", None)
+    if not commands or not hasattr(commands, "send_login_sync"):
+        return
+    for pk, pw in list(r_pws.items()):
+        pk_norm = str(pk or "").strip().lower()
+        if not pk_norm or (only_pk and pk_norm != only_pk.lower()):
+            continue
+        entry, contact = find_contact_entry(pk_norm)
+        if contact is None or int(contact.get("type") or 0) != 3:
+            continue
+        try:
+            async with paced_hardware_lock():
+                sig = inspect.signature(commands.send_login_sync)
+                if "dst_type" in sig.parameters:
+                    await asyncio.wait_for(commands.send_login_sync(contact, str(pw), min_timeout=6, dst_type=3), timeout=18)
+                else:
+                    await asyncio.wait_for(commands.send_login_sync(contact, str(pw), min_timeout=6), timeout=18)
+            log_to_dash(f"Auto-synced Room Server session for {display_name(pk_norm, entry)}.")
+        except Exception:
+            pass
+
+
 async def connect_hardware():
     global meshcore_instance
     async with connection_lock:
@@ -4650,13 +4680,17 @@ async def connect_hardware():
                     if ble_pin:
                         log_to_dash(f"Using PIN for pairing...")
                     try:
+                        already_paired = False
                         try:
+                            info_out = subprocess.run(["bluetoothctl", "info", app_state["ble_mac"]], capture_output=True, text=True, timeout=2).stdout
+                            already_paired = ("Paired: yes" in info_out)
                             from bleak import BleakScanner
                             await BleakScanner.find_device_by_address(app_state["ble_mac"], timeout=5.0)
                         except Exception:
                             pass
-                        async with ble_pairing_agent(ble_pin):
-                            meshcore_instance = await MeshCore.create_ble(app_state["ble_mac"], pin=ble_pin)
+                        effective_pin = None if already_paired else ble_pin
+                        async with ble_pairing_agent(effective_pin):
+                            meshcore_instance = await MeshCore.create_ble(app_state["ble_mac"], pin=effective_pin)
                     except Exception as e:
                         log_to_dash(f"BLE connection error: {type(e).__name__}: {e}")
                         underlying = e.__cause__ or (None if e.__suppress_context__ else e.__context__)
@@ -4738,6 +4772,7 @@ async def connect_hardware():
             await refresh_contacts()
             
             log_to_dash("Hardware interface successfully linked and active.")
+            asyncio.create_task(auto_relogin_saved_rooms())
         except Exception as error:
             meshcore_instance = None
             app_state["is_connected"] = False
@@ -7877,6 +7912,16 @@ async def manage_contact_handler(request):
             if event is None or event.type in {EventType.ERROR, login_fail_type} or (login_ok_type is not None and event.type != login_ok_type):
                 err_msg = "Incorrect password." if (event is not None and event.type == login_fail_type) else "Login failed or timed out. Check the password."
                 return web.json_response({"error": err_msg}, status=401)
+            if peer_type == 3:
+                pk_full = str(contact.get("public_key") or data.get("target") or "").strip().lower()
+                if pk_full:
+                    r_pws = app_config.setdefault("room_passwords", {})
+                    if r_pws.get(pk_full) != password:
+                        r_pws[pk_full] = password
+                        try:
+                            write_app_config(app_config)
+                        except Exception:
+                            pass
             log_to_dash(f"Remote management login to {name}")
             return web.json_response({"ok": True})
         if action == "status":
