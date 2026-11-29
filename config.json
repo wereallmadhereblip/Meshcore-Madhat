@@ -1,19 +1,31 @@
 {
-  "model": "llama3.2:1b",
+  "model": "llama3.2:1b-instruct-q4_K_M",
   "theme": "tron",
   "connection": {
-    "type": "serial",
-    "ble_mac": "",
-    "serial_port": "/dev/ttyACM0"
+    "type": "bluetooth",
+    "ble_mac": "D5:E6:23:22:5C:EE",
+    "ble_pin": "123456",
+    "serial_port": ""
+  },
+  "known_devices": [
+    "D5:E6:23:22:5C:EE"
+  ],
+  "known_device_names": {
+    "D5:E6:23:22:5C:EE": "Omg007"
   },
   "weather": {
-    "city": "",
+    "city": "new york city",
     "state": ""
   },
   "bot": {
     "name": "MeshCore Assistant",
-    "personality": "helpful, friendly, and concise",
-    "response_length": "medium"
+    "personality": "tars",
+    "response_length": "long",
+    "greet_new_users": false,
+    "greet_channel": "",
+    "admins": [
+      "19e2955a3e2c"
+    ]
   },
   "ollama": {
     "schedule_enabled": false,
@@ -22,5 +34,23 @@
   },
   "auto_update": {
     "enabled": true
+  },
+  "noaa": {
+    "enabled": true,
+    "same_enabled": false,
+    "frequency": "162.400M",
+    "gain": 40,
+    "same_codes": [
+      "009003"
+    ],
+    "broadcast_every": "24:00:00",
+    "samp_rate": 1024000,
+    "direct_sampling": 0,
+    "squelch": 0,
+    "target_channels": [
+      5
+    ],
+    "target_room_servers": [],
+    "target_nodes": []
   }
 }
