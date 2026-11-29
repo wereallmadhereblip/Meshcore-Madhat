@@ -288,7 +288,7 @@ def validate_app_config(value):
 
     bot = value.get("bot", app_config["bot"])
     if not isinstance(bot, dict) or set(bot) - {
-        "name", "personality", "response_length", "greet_new_users", "greet_channel", "admins",
+        "name", "personality", "response_length", "greet_new_users", "greet_channel", "admins", "reply_targets", "broadcast",
     }:
         raise ValueError("Bot settings contain an unsupported option")
     validated_bot = {}
@@ -322,6 +322,19 @@ def validate_app_config(value):
     ):
         raise ValueError("Bot admins must be a list of hex public-key prefixes (6+ characters)")
     validated_bot["admins"] = [item.strip().lower() for item in admins]
+    if isinstance(bot.get("reply_targets"), dict):
+        rt = bot["reply_targets"]
+        validated_bot["reply_targets"] = {
+            "channels": [int(x) for x in (rt.get("channels") or []) if str(x).isdigit()],
+            "room_servers": [str(x).strip().lower() for x in (rt.get("room_servers") or []) if str(x).strip()],
+            "nodes": [str(x).strip().lower() for x in (rt.get("nodes") or []) if str(x).strip()],
+        }
+    elif isinstance(app_config["bot"].get("reply_targets"), dict):
+        validated_bot["reply_targets"] = dict(app_config["bot"]["reply_targets"])
+    if isinstance(bot.get("broadcast"), dict):
+        validated_bot["broadcast"] = dict(bot["broadcast"])
+    elif isinstance(app_config["bot"].get("broadcast"), dict):
+        validated_bot["broadcast"] = dict(app_config["bot"]["broadcast"])
 
     ollama_schedule = value.get("ollama", app_config["ollama"])
     if not isinstance(ollama_schedule, dict) or set(ollama_schedule) - {
