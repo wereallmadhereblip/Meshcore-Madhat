@@ -3300,7 +3300,13 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
         hop_word = "hop" if hops == 1 else "hops"
         byte_len = max((len(h) // 2 for h in hex_hops), default=1)
         hop_bits = f"{byte_len}-byte"
-        bot_lbl = bot_settings.get("name", "Bot")
+        _sinfo = getattr(meshcore_instance, "self_info", None) if meshcore_instance else None
+        _bmac = (app_state.get("ble_mac") or "").strip()
+        bot_lbl = (
+            (_sinfo.get("name") if isinstance(_sinfo, dict) else None)
+            or app_config.get("known_device_names", {}).get(_bmac)
+            or bot_settings.get("name", "Node")
+        )
         if hops == 0:
             return f"{q} (0 hops) Direct -> {bot_lbl}"
         return f"{q} ({hops} {hop_word}, {hop_bits}): {route} -> {bot_lbl}" 
