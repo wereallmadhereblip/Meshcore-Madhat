@@ -8790,10 +8790,16 @@ async def on_startup(app):
 
 
 async def on_cleanup(app):
+    mac = (app_state.get("ble_mac") or "").strip()
     try:
-        await asyncio.wait_for(disconnect_hardware(), timeout=4.0)
+        await asyncio.wait_for(disconnect_hardware(), timeout=3.0)
     except Exception:
         pass
+    if mac:
+        try:
+            subprocess.run(["bluetoothctl", "disconnect", mac], capture_output=True, timeout=3)
+        except Exception:
+            pass
     for task in (
         app["connection_task"], app["telemetry_task"], app["ollama_task"],
         app["ollama_schedule_task"], app["noaa_task"],
