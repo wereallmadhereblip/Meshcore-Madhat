@@ -5335,26 +5335,39 @@ html[data-device="mobile"] #add-dialog{max-height:90vh;max-height:90dvh}
 #settings-view .settings-layout{width:100%;max-width:none;grid-template-columns:minmax(0,1fr)}
 #settings-view .settings-layout>.card{width:100%;max-width:none}
 
-body[data-theme="tron2"]{--page-bg:#060a12;--panel-bg:rgba(11,17,26,.86);--panel-raised:rgba(17,24,36,.88);--text:#e2e8f0;--muted:#7d8fa8;--accent:#38bdf8;--accent-dim:rgba(37,99,235,.26);--border:rgba(56,189,248,.36);--input-bg:rgba(11,17,26,.9);--input-border:rgba(56,189,248,.48);--log-bg:rgba(8,13,20,.9);background-color:#060a12;background-image:linear-gradient(rgba(56,189,248,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,.025) 1px,transparent 1px)}
-body[data-theme="tron2"] .dashboard-header{border-bottom-color:rgba(56,189,248,.38);background:rgba(11,17,26,.92)}
-body[data-theme="tron2"] .incoming-adverts{border-left-color:#38bdf8;background:rgba(11,17,26,.72)}
-body[data-theme="tron2"] .incoming-adverts-heading h3{color:#7dd3fc}
-body[data-theme="tron2"] .incoming-advert-row{border-left-color:rgba(56,189,248,.5);background:rgba(17,24,36,.65)}
+body[data-theme="tron2"]{--page-bg:#0b111a;--panel-bg:#111824;--panel-raised:#162030;--text:#f1f5f9;--muted:#7d8fa8;--accent:#2563eb;--accent-dim:rgba(37,99,235,.22);--border:#1e2a3b;--input-bg:#0d1420;--input-border:#26354a;--log-bg:#080d14;background-color:#0b111a;background-image:none;font:12px/1.45 "Inter","Segoe UI",system-ui,sans-serif}
+body[data-theme="tron2"] .dashboard-header{border-bottom:1px solid #1e2a3b;background:#0e1520;padding:6px 12px}
+body[data-theme="tron2"] .incoming-adverts{border-left:2px solid #2563eb;border-radius:6px;background:#111824}
+body[data-theme="tron2"] .incoming-adverts-heading h3{color:#60a5fa;font-family:"Inter","Segoe UI",system-ui,sans-serif;letter-spacing:.04em}
+body[data-theme="tron2"] .incoming-advert-row{border-left:2px solid #38bdf8;border-radius:4px;background:#162030}
 body[data-theme="tron2"] .incoming-advert-meta{color:#7d8fa8}
-body[data-theme="tron2"] .header-meta-item{border-left-color:rgba(56,189,248,.3)}
-body[data-theme="tron2"] .header-label{color:#7d8fa8}
-body[data-theme="tron2"] .header-metric{color:#f1f5f9}
-body[data-theme="tron2"] .header-status.connected{color:#38bdf8}
-body[data-theme="tron2"] .tron-quick-tabs button,body[data-theme="tron2"] .console-toggle{border-color:rgba(56,189,248,.42);background:rgba(37,99,235,.2);color:#93c5fd}
-body[data-theme="tron2"] .console-toggle:hover,body[data-theme="tron2"] .tron-quick-tabs button:hover{border-color:#38bdf8;background:rgba(37,99,235,.38);color:#fff}
-body[data-theme="tron2"] .card,body[data-theme="tron2"] .analyzer-main,body[data-theme="tron2"] .analyzer-side,body[data-theme="tron2"] .map-workspace,body[data-theme="tron2"] .live-trace-workspace,body[data-theme="tron2"] .settings-item{border-color:rgba(56,189,248,.3);background:rgba(13,20,32,.84)}
-body[data-theme="tron2"] .panel-heading,body[data-theme="tron2"] .chat-header{border-color:rgba(56,189,248,.24)}
-body[data-theme="tron2"] .conversation-target,body[data-theme="tron2"] .analyzer-stat,body[data-theme="tron2"] .analyzer-table th{background:rgba(17,24,36,.82)}
-body[data-theme="tron2"] .conversation-target.active{border-color:#38bdf8;background:rgba(37,99,235,.26);box-shadow:inset 2px 0 #38bdf8}
-body[data-theme="tron2"] .chat-message.incoming .chat-bubble{background:#131d2e;border-color:#223149;color:#e2e8f0}
-body[data-theme="tron2"] .chat-message.outgoing .chat-bubble{background:#182d52;border-color:#2563eb;color:#f8fafc}
+body[data-theme="tron2"] .header-meta-item{border-left:1px solid #1e2a3b}
+body[data-theme="tron2"] .header-label{color:#7d8fa8;font-family:ui-monospace,"SFMono-Regular",monospace}
+body[data-theme="tron2"] .header-metric{color:#f8fafc;font-family:ui-monospace,"SFMono-Regular",monospace}
+body[data-theme="tron2"] .header-status.connected{color:#22c55e}
+body[data-theme="tron2"] .tron-quick-tabs button,body[data-theme="tron2"] .console-toggle{border:1px solid #26354a;border-radius:6px;background:#162030;color:#cbd5e1;font:500 10px "Inter","Segoe UI",system-ui,sans-serif;text-transform:none;letter-spacing:.01em}
+body[data-theme="tron2"] .console-toggle:hover,body[data-theme="tron2"] .tron-quick-tabs button:hover{border-color:#2563eb;background:#2563eb;color:#ffffff}
+body[data-theme="tron2"].tron-overview .tron-panel-bar{height:26px;padding:0 8px 0 10px;background:#162030;border-bottom:1px solid #1e2a3b;color:#94a3b8;font:600 10px "Inter","Segoe UI",system-ui,sans-serif;letter-spacing:.04em}
+body[data-theme="tron2"] .card,body[data-theme="tron2"] .analyzer-main,body[data-theme="tron2"] .analyzer-side,body[data-theme="tron2"] .map-workspace,body[data-theme="tron2"] .live-trace-workspace,body[data-theme="tron2"] .settings-item,body[data-theme="tron2"] .conversation-rail,body[data-theme="tron2"] .chat-panel{border:1px solid #1e2a3b;border-radius:8px;background:#111824;box-shadow:0 8px 24px rgba(0,0,0,.32)}
+body[data-theme="tron2"] .panel-heading,body[data-theme="tron2"] .chat-header{border-bottom:1px solid #1e2a3b}
+body[data-theme="tron2"] .panel-heading h2,body[data-theme="tron2"] h3{font-family:"Inter","Segoe UI",system-ui,sans-serif;font-weight:600;color:#f1f5f9;letter-spacing:0}
+body[data-theme="tron2"] .conversation-target{border:0;border-bottom:1px solid #1a2434;border-radius:6px;background:transparent}
+body[data-theme="tron2"] .conversation-target:hover{background:#162030}
+body[data-theme="tron2"] .conversation-target.active{border-color:#2563eb;background:rgba(37,99,235,.22);box-shadow:inset 3px 0 #38bdf8}
+body[data-theme="tron2"] .analyzer-stat,body[data-theme="tron2"] .analyzer-table th{background:#162030;border-color:#1e2a3b}
+body[data-theme="tron2"] .analyzer-table th{color:#60a5fa;font-family:"Inter","Segoe UI",system-ui,sans-serif}
+body[data-theme="tron2"] .analyzer-table td{border-color:#1a2434;font-family:ui-monospace,"SFMono-Regular",monospace}
+body[data-theme="tron2"] .analyzer-radio-list dt{color:#7d8fa8}
+body[data-theme="tron2"] .analyzer-radio-list dd{color:#e2e8f0}
+body[data-theme="tron2"] #node-chat-history,body[data-theme="tron2"] #channel-chat-history{background:#0b111a;border-color:#1e2a3b;border-radius:6px}
+body[data-theme="tron2"] .chat-message.incoming .chat-bubble{background:#162030;border:1px solid #243246;border-radius:10px 10px 10px 2px;color:#f1f5f9}
+body[data-theme="tron2"] .chat-message.outgoing .chat-bubble{background:#1d4ed8;border:1px solid #2563eb;border-radius:10px 10px 2px 10px;color:#ffffff}
 body[data-theme="tron2"] .chat-message.incoming{border-left:2px solid #38bdf8}
-body[data-theme="tron2"] button[type="submit"],body[data-theme="tron2"] .chat-panel form button,body[data-theme="tron2"] .tron-mode-button{background:#2563eb;border-color:#38bdf8;color:#fff}
+body[data-theme="tron2"] input,body[data-theme="tron2"] select,body[data-theme="tron2"] textarea{background:#0d1420;border:1px solid #26354a;border-radius:6px;color:#f1f5f9;font-family:"Inter","Segoe UI",system-ui,sans-serif}
+body[data-theme="tron2"] input:focus,body[data-theme="tron2"] select:focus,body[data-theme="tron2"] textarea:focus{border-color:#38bdf8;box-shadow:0 0 0 2px rgba(37,99,235,.25)}
+body[data-theme="tron2"] button:not(.nav-tab):not(.settings-tab):not(.conversation-target):not(.favorite-toggle):not(.device-setting-row){border-radius:6px;font-family:"Inter","Segoe UI",system-ui,sans-serif;text-transform:none;letter-spacing:.01em}
+body[data-theme="tron2"] button[type="submit"],body[data-theme="tron2"] .chat-panel form button,body[data-theme="tron2"] .tron-mode-button{background:#2563eb;border-color:#2563eb;color:#ffffff;font-weight:600}
+body[data-theme="tron2"] button[type="submit"]:hover,body[data-theme="tron2"] .chat-panel form button:hover{background:#1d4ed8;border-color:#1d4ed8}
 body[data-theme="tron"] #tron-layout-tray,body[data-theme="tron2"] #tron-layout-tray{left:8px;bottom:6px;padding:3px 6px;gap:4px;font-size:8px}
 body[data-theme="tron"] #tron-layout-tray button,body[data-theme="tron2"] #tron-layout-tray button{padding:2px 6px;font-size:8px;min-height:20px}
 body[data-theme="tron"] #node-chat-history,body[data-theme="tron2"] #node-chat-history,body[data-theme="tron"] #channel-chat-history,body[data-theme="tron2"] #channel-chat-history{padding:8px 10px;gap:6px}
