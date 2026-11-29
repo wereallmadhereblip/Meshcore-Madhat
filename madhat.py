@@ -7871,11 +7871,9 @@ async def manage_contact_handler(request):
                     if res is None or res.type == EventType.ERROR:
                         event = res
                     else:
-                        pk_pref = str(contact.get("public_key") or data.get("target") or "").lower()[:12]
-                        attr_filter = {"pubkey_prefix": pk_pref} if len(pk_pref) == 12 else None
-                        t_out = max(15.0, float((res.payload or {}).get("suggested_timeout", 12000)) / 800.0)
-                        t_ok = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(login_ok_type, attribute_filters=attr_filter, timeout=t_out))
-                        t_fail = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(login_fail_type, attribute_filters=attr_filter, timeout=t_out))
+                        t_out = max(12.0, float((res.payload or {}).get("suggested_timeout", 10000)) / 800.0)
+                        t_ok = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(login_ok_type, timeout=t_out))
+                        t_fail = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(login_fail_type, timeout=t_out))
                         done, pending = await asyncio.wait({t_ok, t_fail}, return_when=asyncio.FIRST_COMPLETED)
                         for pt in pending:
                             pt.cancel()
