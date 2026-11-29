@@ -5869,14 +5869,8 @@ async function ensureRoomSession(peer){
   let id=String(peer.id);
   try{
     let saved=JSON.parse(localStorage.getItem('mc_admin_pw')||'{}');
-    let pw=(id in saved)?saved[id]:'';
-    let r=await fetch('/api/contacts/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:id,action:'login',password:pw})});
-    let d=await r.json();
-    if(!r.ok||!d.ok){
-      authenticatedRooms.delete(id);
-      saveAuthenticatedRooms();
-      try{let s=JSON.parse(localStorage.getItem('mc_admin_pw')||'{}');delete s[id];localStorage.setItem('mc_admin_pw',JSON.stringify(s));}catch(e){}
-      promptRoomChatLogin(peer);
+    if(id in saved){
+      await fetch('/api/contacts/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:id,action:'login',password:saved[id]})});
     }
   }catch(e){}
 }
@@ -7863,29 +7857,22 @@ async def manage_contact_handler(request):
         if action == "login":
             password = str(data.get("password", ""))
             peer_type = int(contact.get("type") or 2)
-            login_ok_type = getattr(EventType, "LOGIN_SUCCESS", None)
-            login_fail_type = getattr(EventType, "LOGIN_FAILED", None)
             async with paced_hardware_lock():
-                if hasattr(commands, "_send_login_raw") and hasattr(meshcore_instance, "dispatcher") and login_ok_type and login_fail_type:
-                    res = await commands._send_login_raw(contact, password)
-                    if res is None or res.type == EventType.ERROR:
-                        event = res
-                    else:
-                        t_out = max(12.0, float((res.payload or {}).get("suggested_timeout", 10000)) / 800.0)
-                        t_ok = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(login_ok_type, timeout=t_out))
-                        t_fail = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(login_fail_type, timeout=t_out))
-                        done, pending = await asyncio.wait({t_ok, t_fail}, return_when=asyncio.FIRST_COMPLETED)
-                        for pt in pending:
-                            pt.cancel()
-                        event = next(iter(done)).result() if done else None
-                else:
+                sig = inspect.signature(commands.send_login_sync)
+                if "dst_type" in sig.parameters:
                     event = await asyncio.wait_for(
-                        commands.send_login_sync(contact, password, min_timeout=10),
+                        commands.send_login_sync(contact, password, min_timeout=8, dst_type=peer_type),
                         timeout=30,
                     )
+                else:
+                    event = await asyncio.wait_for(
+                        commands.send_login_sync(contact, password, min_timeout=8),
+                        timeout=30,
+                    )
+            login_ok_type = getattr(EventType, "LOGIN_SUCCESS", None)
+            login_fail_type = getattr(EventType, "LOGIN_FAILED", None)
             if event is None or event.type in {EventType.ERROR, login_fail_type} or (login_ok_type is not None and event.type != login_ok_type):
-                err_msg = "Incorrect password." if (event is not None and event.type == login_fail_type) else "Login failed or timed out. Check the password."
-                return web.json_response({"error": err_msg}, status=401)
+                return web.json_response({"error": "Login failed or timed out. Check the password."}, status=401)
             log_to_dash(f"Remote management login to {name}")
             return web.json_response({"ok": True})
         if action == "status":
