@@ -3185,6 +3185,11 @@ def _extract_2byte_hops(packet: dict, info: dict) -> list[str]:
         plen = src.get("path_len")
         raw = src.get("path")
         hmode = src.get("path_hash_mode")
+        if isinstance(plen, int) and plen != 255 and plen >= 64 and hmode is None:
+            hmode = (plen >> 6) & 0x03
+            plen = plen & 0x3F
+        elif isinstance(plen, int) and plen != 255 and plen >= 64:
+            plen = plen & 0x3F
         hsize = (hmode + 1) if isinstance(hmode, int) and hmode in (0, 1, 2) else src.get("path_hash_size")
         if isinstance(plen, int) and 0 < plen < 64 and isinstance(raw, str) and len(raw) >= plen * 2:
             if hsize in (1, 2, 3):
@@ -3276,37 +3281,29 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
         formatted = []
         for hx in hex_hops:
             rname = repeater_name_for_hash(hx)
-            formatted.append(f"{hx} ({rname})" if rname else hx)
-        route = ", ".join(formatted) if formatted else "Direct"
+            formatted.append(f"{hx} ({rname})" if rname else f"{hx} (Unknown Repeater)")
+        route = " -> ".join(formatted) if formatted else "Direct"
         q = await _snark_quip(
-            f"{sender_label} requested their repeater hop trace. Write ONE short witty, unique 6-to-12-word intro for the route list. Never use the word enthusiasm.",
+            f"{sender_label} requested their repeater path trace ({hops} hops: {route}). Write ONE short, witty 6-to-12-word intro in your active character personality for this repeater route. Never use the word enthusiasm.",
             [
                 "Here is the exact trail of repeaters your packet just visited:",
                 "Routing receipts, freshly pulled from the RF ledger:",
-                "Breadcrumbs left across the mesh by your last transmission:",
                 "Every tower that had to relay your signal just now:",
                 "Trace complete—here is who carried your packet over:",
                 "Flight log for your radio wave's journey across town:",
-                "The relay chain that actually did the heavy lifting:",
                 "Hop-by-hop itinerary from your antenna to mine:",
                 "RF paper trail uncovered—behold your repeater path:",
-                "Roll call of every node that bounced your packet:",
-                "Telemetry trace locked in; here is your relay lineup:",
-                "Your signal's recent travel history across the mesh:",
-                "Path decoded—these repeaters passed your message along:",
-                "Mesh GPS says your packet took this exact detour:",
-                "Relay roster confirmed from the packet header:",
-                "Behind-the-scenes look at how your packet reached me:",
+                "Roll call of every repeater that bounced your packet:",
             ],
             cmd_kind="path",
         )
         hop_word = "hop" if hops == 1 else "hops"
-        first_hop = hex_hops.pop(0) if hex_hops else ""
-        if first_hop:
-            hex_hops.insert(0, first_hop)
-        byte_len = (len(first_hop) // 2) if first_hop else 1
+        byte_len = max((len(h) // 2 for h in hex_hops), default=1)
         hop_bits = f"{byte_len}-byte"
-        return SingleMessage(f"{q} (0 hops) Direct" if hops == 0 else f"{q} ({hops} {hop_word}, {hop_bits}) {route}")
+        bot_lbl = bot_settings.get("name", "Bot")
+        if hops == 0:
+            return f"{q} (0 hops) Direct -> {bot_lbl}"
+        return f"{q} ({hops} {hop_word}, {hop_bits}): {route} -> {bot_lbl}" 
     return None
 
 
@@ -3520,6 +3517,29 @@ def echo_hop_key(log_data):
 def repeater_name_for_hash(hash_hex):
     if hash_hex == "direct":
         return "Direct"
+    hx = str(hash_hex or "").strip().lower()
+    if not hx:
+        return None
+    best_name = None
+    for contact_id, entry in app_state["contacts"].items():
+        contact = entry.get("contact", entry) if isinstance(entry, dict) else {}
+        pk = str(contact.get("public_key", contact_id)).lower()
+        if pk.startswith(hx):
+            nm = display_name(contact_id, entry)
+            if int(contact.get("type") or 0) in (2, 3):
+                return nm
+            if not best_name:
+                best_name = nm
+    for pk, rec in discovered_nodes_by_key.items():
+        if str(pk).lower().startswith(hx) and rec.get("name"):
+            nm = str(rec["name"]).strip()
+            if int(rec.get("type") or 0) in (2, 3):
+                return nm
+            if not best_name:
+                best_name = nm
+    return best_name
+
+def _unused_old_repeater_name_for_hash(hash_hex):
     for contact_id, entry in app_state["contacts"].items():
         contact = entry.get("contact", entry) if isinstance(entry, dict) else {}
         public_key = str(contact.get("public_key", "")) if isinstance(contact, dict) else ""
