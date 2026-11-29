@@ -4014,6 +4014,9 @@ async def handle_advertisement(event):
     }
     discovered_nodes_by_key[public_key] = rec
     save_discovered_nodes()
+    for _idx in range(len(incoming_advert_events) - 1, -1, -1):
+        if str(incoming_advert_events[_idx].get("public_key", "")).lower() == public_key:
+            del incoming_advert_events[_idx]
     incoming_advert_events.append(rec)
 
 
