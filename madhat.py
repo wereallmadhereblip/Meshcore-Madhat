@@ -4651,10 +4651,8 @@ async def connect_hardware():
                         log_to_dash(f"Using PIN for pairing...")
                     try:
                         try:
-                            info_out = subprocess.run(["bluetoothctl", "info", app_state["ble_mac"]], capture_output=True, text=True, timeout=2).stdout
-                            if "Paired: yes" not in info_out:
-                                from bleak import BleakScanner
-                                await BleakScanner.find_device_by_address(app_state["ble_mac"], timeout=4.0)
+                            from bleak import BleakScanner
+                            await BleakScanner.find_device_by_address(app_state["ble_mac"], timeout=5.0)
                         except Exception:
                             pass
                         async with ble_pairing_agent(ble_pin):
