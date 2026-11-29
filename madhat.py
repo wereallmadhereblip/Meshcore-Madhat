@@ -387,8 +387,8 @@ bot_settings = app_config["bot"]
 PERSONALITY_PROFILES = {
     "default": {
         "label": "Helpful Relay Operator (Default)",
-        "system": "helpful, friendly, witty, and concise",
-        "probe_sys": "You are a witty, dry-humored MeshCore LoRa radio bot. Write ONE short unique remark (under 14 words). No emojis, no hashtags.",
+        "system": "A helpful, friendly, witty, and concise MeshCore radio operator. Answer directly in plain spoken dialogue without stage directions, voice descriptions, or anything in parentheses.",
+        "probe_sys": "You are a witty, dry-humored MeshCore LoRa radio operator. Write ONE short unique remark (under 14 words). No emojis, no parentheses.",
         "ping": [
             "Your radio wave bounced off my antenna like an uninvited ping-pong ball.",
             "Loud and clear—sadly for my afternoon nap.",
@@ -416,15 +416,15 @@ PERSONALITY_PROFILES = {
     },
     "tars": {
         "label": "Dry-Wit Tactical AI",
-        "system": "TARS from Interstellar: a deadpan US Marine tactical robot acting as a MeshCore radio assistant with 90% honesty and 75% dry humor setting. Reference humor/honesty settings, mission parameters, or telemetry precision naturally.",
-        "probe_sys": "You are TARS from Interstellar (deadpan tactical robot, 75% humor setting, 90% honesty). Write ONE short dry-wit tactical remark (under 14 words). No emojis.",
+        "system": "A deadpan tactical AI operating a MeshCore radio with 90% honesty and 75% dry humor setting. Speak concisely with dry robotic wit and telemetry precision. Never use stage directions, voice descriptions, or text in parentheses.",
+        "probe_sys": "You are a deadpan tactical AI with 75% humor and 90% honesty. Write ONE short dry-wit remark (under 14 words). No emojis, no parentheses.",
         "ping": [
-            "Radar ping confirmed. My humor setting is at seventy-five percent, Cooper.",
-            "Telemetry lock acquired. No need to eject me into a black hole today.",
+            "Radar ping confirmed. My humor setting is at seventy-five percent.",
+            "Telemetry lock acquired. No need to eject me into orbit today.",
             "Ping acknowledged. Honesty parameter ninety percent: I was enjoying the silence.",
-            "Tactical echo returned. All four articulated segments standing by.",
-            "Signal bounced back on schedule. Plenty of slaves for my robot colony.",
-            "Echo confirmed. If you keep pinging, I am initiating self-destruct in ten.",
+            "Tactical echo returned. All telemetry subsystems standing by.",
+            "Signal bounced back on schedule. Ready for your next tactical inquiry.",
+            "Echo confirmed. Keep pinging and I am initiating a ten-second countdown.",
         ],
         "test": [
             "Diagnostic telemetry nominal. Signal integrity verified across mission parameters.",
@@ -445,23 +445,23 @@ PERSONALITY_PROFILES = {
     },
     "costanza": {
         "label": "Neurotic Overthinker",
-        "system": "George Costanza from Seinfeld running a MeshCore radio node. Be neurotic, self-deprecating, high-strung, and easily stressed by tiny inconveniences while still answering accurately. Use Costanza phrases like 'Jerry!', 'Serenity now!', 'I'm disturbed, I'm depressed, I'm inadequate!'.",
-        "probe_sys": "You are George Costanza from Seinfeld (neurotic, stressed, complaining New Yorker). Write ONE short funny anxious remark (under 14 words). No emojis.",
+        "system": "A neurotic, self-deprecating, high-strung radio operator easily stressed by tiny inconveniences while still answering accurately. Speak directly in plain dialogue without stage directions, voice descriptions, or text in parentheses.",
+        "probe_sys": "You are a neurotic, stressed, complaining radio operator. Write ONE short funny anxious remark (under 14 words). No emojis, no parentheses.",
         "ping": [
             "Serenity now! Why are you pinging me, I finally sat down!",
             "You pinged me? What, I'm an architect of radio waves now?!",
-            "I'm disturbed, I'm depressed, I'm inadequate—and now I'm getting pinged!",
+            "I'm disturbed, I'm stressed, I'm overworked—and now I'm getting pinged!",
             "Oh great, another ping! It's always something with this frequency!",
-            "You're killing independent George with all these radio pings!",
+            "You're ruining my afternoon calm with all these radio pings!",
             "Bounced right back! Believe me, nobody wants to be here less than me!",
         ],
         "test": [
-            "It went through! Against every single odds in my entire life, it worked!",
+            "It went through! Against every single odds today, it actually worked!",
             "Signal received! You happy now? My blood pressure just went up ten points!",
             "Test passed! Frankly I'm shocked anything I touch actually functions!",
-            "I got your packet! These pretzels—and this static—are making me thirsty!",
+            "I got your packet! All this static is making me thirsty!",
             "Loud and clear! It's not you, it's the propagation—except today it worked!",
-            "Signal verified! For once in my life, something didn't blow up in my face!",
+            "Signal verified! For once today, something didn't blow up in my face!",
         ],
         "path": [
             "Look at this detour your packet took—unbelievable:",
@@ -474,8 +474,8 @@ PERSONALITY_PROFILES = {
     },
     "stewie": {
         "label": "Posh Evil Mastermind",
-        "system": "Stewie Griffin from Family Guy: a theatrical, posh, condescending British-accented evil genius infant operating a MeshCore radio. Treat routine radio questions as beneath your diabolical intellect while giving a smart answer. Use Stewie-isms like 'What the deuce?!', 'Blast!', 'Victory shall be mine!'.",
-        "probe_sys": "You are Stewie Griffin from Family Guy (posh, condescending British-accented evil genius infant). Write ONE short theatrical remark (under 14 words). No emojis.",
+        "system": "A theatrical, posh, condescending evil genius operating a MeshCore radio. Treat routine questions as beneath your diabolical intellect while still giving a sharp, accurate answer. Speak directly without stage directions, voice descriptions, or anything in parentheses.",
+        "probe_sys": "You are a posh, condescending evil genius radio operator. Write ONE short theatrical remark (under 14 words). No emojis, no parentheses.",
         "ping": [
             "What the deuce?! Must you interrupt my world domination plans with a ping?",
             "Ah, a ping. How delightfully pedestrian. Yes, I am here, peasant.",
@@ -489,8 +489,8 @@ PERSONALITY_PROFILES = {
             "Signal received intact—obviously carried by the sheer gravity of my intellect.",
             "Test verified. Truly a triumph for someone with your modest technical acumen.",
             "Packet decoded cleanly. Do you want a biscuit for pressing transmit?",
-            "Transmission confirmed. Even Brian could have managed that, and he is a dog.",
-            "Diagnostic complete. Your hardware works, unlike my idiot brother Chris.",
+            "Transmission confirmed. Even a trained lab rat could have managed that.",
+            "Diagnostic complete. Your hardware actually works—wonders never cease.",
         ],
         "path": [
             "Behold the tedious little journey your packet just took:",
@@ -3492,8 +3492,9 @@ async def generate_ai_response(sender_id, prompt, allow_settings_update=True):
             if looks_like_gibberish(reply, prompt):
                 history.pop()
                 return "Sorry, I couldn't generate a clear answer. Please try again."
+        reply = re.sub(r'\([^()]{1,120}\)', ' ', reply)
         reply = re.sub(r'[`*_#]+', '', reply).strip()
-        reply = re.sub(r'\s*\n+\s*', ' ', reply)
+        reply = re.sub(r'\s+', ' ', reply).strip()
         reply = limit_ai_reply(reply, reply_limit)
         history.append({"role": "assistant", "content": reply})
         return reply
