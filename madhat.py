@@ -243,13 +243,15 @@ def load_app_config():
             pass
     if isinstance(saved_config.get("noaa"), dict):
         config["noaa"] = dict(saved_config["noaa"])
+    if isinstance(saved_config.get("room_passwords"), dict):
+        config["room_passwords"] = dict(saved_config["room_passwords"])
     return config
 
 
 def validate_app_config(value):
     if not isinstance(value, dict):
         raise ValueError("Configuration must be a JSON object")
-    unsupported = set(value) - {"model", "theme", "connection", "known_devices", "known_device_names", "weather", "bot", "ollama", "auto_update", "noaa"}
+    unsupported = set(value) - {"model", "theme", "connection", "known_devices", "known_device_names", "weather", "bot", "ollama", "auto_update", "noaa", "room_passwords"}
     if unsupported:
         raise ValueError(f"Unsupported configuration keys: {', '.join(sorted(unsupported))}")
 
@@ -371,7 +373,7 @@ bot_settings = app_config["bot"]
 
 PERSONALITY_PROFILES = {
     "default": {
-        "label": "Default (MeshCore Assistant)",
+        "label": "Helpful Relay Operator (Default)",
         "system": "helpful, friendly, witty, and concise",
         "probe_sys": "You are a witty, dry-humored MeshCore LoRa radio bot. Write ONE short unique remark (under 14 words). No emojis, no hashtags.",
         "ping": [
@@ -400,7 +402,7 @@ PERSONALITY_PROFILES = {
         ],
     },
     "tars": {
-        "label": "TARS (Interstellar)",
+        "label": "Dry-Wit Tactical AI",
         "system": "TARS from Interstellar: a deadpan US Marine tactical robot acting as a MeshCore radio assistant with 90% honesty and 75% dry humor setting. Reference humor/honesty settings, mission parameters, or telemetry precision naturally.",
         "probe_sys": "You are TARS from Interstellar (deadpan tactical robot, 75% humor setting, 90% honesty). Write ONE short dry-wit tactical remark (under 14 words). No emojis.",
         "ping": [
@@ -429,7 +431,7 @@ PERSONALITY_PROFILES = {
         ],
     },
     "costanza": {
-        "label": "George Costanza (Seinfeld)",
+        "label": "Neurotic Overthinker",
         "system": "George Costanza from Seinfeld running a MeshCore radio node. Be neurotic, self-deprecating, high-strung, and easily stressed by tiny inconveniences while still answering accurately. Use Costanza phrases like 'Jerry!', 'Serenity now!', 'I'm disturbed, I'm depressed, I'm inadequate!'.",
         "probe_sys": "You are George Costanza from Seinfeld (neurotic, stressed, complaining New Yorker). Write ONE short funny anxious remark (under 14 words). No emojis.",
         "ping": [
@@ -458,7 +460,7 @@ PERSONALITY_PROFILES = {
         ],
     },
     "stewie": {
-        "label": "Stewie Griffin (Family Guy)",
+        "label": "Posh Evil Mastermind",
         "system": "Stewie Griffin from Family Guy: a theatrical, posh, condescending British-accented evil genius infant operating a MeshCore radio. Treat routine radio questions as beneath your diabolical intellect while giving a smart answer. Use Stewie-isms like 'What the deuce?!', 'Blast!', 'Victory shall be mine!'.",
         "probe_sys": "You are Stewie Griffin from Family Guy (posh, condescending British-accented evil genius infant). Write ONE short theatrical remark (under 14 words). No emojis.",
         "ping": [
@@ -3757,6 +3759,8 @@ async def handle_incoming_message(event):
                 room_sender = _cand
             query_text = _rest.strip() or text
 
+    if not _is_bot_reply_allowed("room" if _is_room else "node", resolved_sender):
+        return
     reply = await handle_mesh_probe(query_text, str(sender), packet, info)
     if reply is None:
         reply = await generate_ai_response(f"{resolved_sender}:{room_sender}" if room_sender else sender, query_text)
@@ -3789,6 +3793,23 @@ async def handle_incoming_message(event):
             )
         except Exception as error:
             log_to_dash(f"Message send error: {error}")
+
+
+def _is_bot_reply_allowed(kind: str, target_id: str) -> bool:
+    rt = (app_config.get("bot") or {}).get("reply_targets")
+    if not isinstance(rt, dict):
+        return True
+    chs = [str(x) for x in (rt.get("channels") or [])]
+    rms = [str(x).lower() for x in (rt.get("room_servers") or [])]
+    nds = [str(x).lower() for x in (rt.get("nodes") or [])]
+    if not (chs or rms or nds):
+        return True
+    tid = str(target_id or "").strip().lower()
+    if kind == "channel":
+        return tid in chs
+    if kind == "room":
+        return any(tid.startswith(r) or r.startswith(tid) for r in rms if r)
+    return any(tid.startswith(n) or n.startswith(tid) for n in nds if n)
 
 
 async def handle_incoming_channel_message(event):
@@ -3826,6 +3847,8 @@ async def handle_incoming_channel_message(event):
     # (e.g. "[Alice] /bot ..." or "Alice: /bot ...") before it reaches us,
     # so look for /bot anywhere after a word boundary rather than only at
     # the very start of the message.
+    if not _is_bot_reply_allowed("channel", channel_target):
+        return
     ch_info = reception_info(packet)
     ch_sender = parse_channel_sender(text) or 'Node'
     allow_probe = _is_probe_allowed_channel(channel_target) or bool(re.match(r"^/bot\b", message_text.strip(), re.I))
@@ -4684,6 +4707,9 @@ async def connect_hardware():
                         try:
                             info_out = subprocess.run(["bluetoothctl", "info", app_state["ble_mac"]], capture_output=True, text=True, timeout=2).stdout
                             already_paired = ("Paired: yes" in info_out)
+                            if "Connected: yes" in info_out:
+                                subprocess.run(["bluetoothctl", "disconnect", app_state["ble_mac"]], capture_output=True, timeout=3)
+                                await asyncio.sleep(1.0)
                             from bleak import BleakScanner
                             await BleakScanner.find_device_by_address(app_state["ble_mac"], timeout=5.0)
                         except Exception:
@@ -5496,7 +5522,7 @@ async function loadTightvnc(){let status=document.getElementById('tightvnc-statu
 async function setTightvnc(action){let status=document.getElementById('tightvnc-status');status.textContent=`${action==='restart'?'Restarting':'Turning '+action} TightVNC...`;status.dataset.state='';for(let button of document.querySelectorAll('[data-tightvnc-action]'))button.disabled=true;try{let response=await fetch('/api/tightvnc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})}),data=await response.json();if(!response.ok)throw new Error(data.error||'TightVNC operation failed');status.textContent=`TightVNC: ${data.vnc_running?'on':'off'} · noVNC: ${data.novnc_running?'on':'off'} · ${hostUrl(6080,'/vnc.html')}`;status.dataset.state='success'}catch(error){status.textContent=error.message;status.dataset.state='error'}finally{for(let button of document.querySelectorAll('[data-tightvnc-action]'))button.disabled=false}}
 async function loadAppLogs(){let output=document.getElementById('app-log-output');try{let response=await fetch('/api/logs'),data=await response.json();output.textContent=(data.logs||[]).join('\n')||'No log entries.';output.scrollTop=output.scrollHeight}catch(error){output.textContent=error.message}}
 async function clearAppLogs(){if(!confirm('Delete all stored logs?'))return;let status=document.getElementById('app-log-status');try{let response=await fetch('/api/logs',{method:'DELETE'});if(!response.ok)throw new Error((await response.json()).error||'Failed');status.textContent='Logs cleared.';loadAppLogs()}catch(error){status.textContent=error.message}}
-function syncConfigControls(){let colorSelect=document.getElementById('theme-select'),savedClassicTheme=null;try{savedClassicTheme=localStorage.getItem('meshcore-classic-theme')}catch(error){}let validSavedClassicTheme=[...colorSelect.options].some(option=>option.value===savedClassicTheme),classicTheme=appConfig.theme==='tron'?(validSavedClassicTheme?savedClassicTheme:'midnight'):appConfig.theme;colorSelect.value=classicTheme;document.getElementById('weather-city').value=appConfig.weather.city;document.getElementById('weather-state').value=appConfig.weather.state;document.getElementById('bot-name').value=appConfig.bot.name;let pRaw=String(appConfig.bot.personality||'default').toLowerCase();document.getElementById('bot-personality').value=pRaw.includes('tars')?'tars':((pRaw.includes('costanza')||pRaw.includes('george'))?'costanza':(pRaw.includes('stewie')?'stewie':'default'));document.getElementById('bot-response-length').value=appConfig.bot.response_length;document.getElementById('ollama-schedule-enabled').checked=appConfig.ollama.schedule_enabled;document.getElementById('ollama-schedule-start').value=appConfig.ollama.start_time;document.getElementById('ollama-schedule-end').value=appConfig.ollama.end_time;document.getElementById('auto-update-enabled').checked=appConfig.auto_update.enabled;updateKnownDevicesList();syncNoaaControls();syncBotBroadcastControls();applyTheme(appConfig.theme,false)}
+function syncConfigControls(){let colorSelect=document.getElementById('theme-select'),savedClassicTheme=null;try{savedClassicTheme=localStorage.getItem('meshcore-classic-theme')}catch(error){}let validSavedClassicTheme=[...colorSelect.options].some(option=>option.value===savedClassicTheme),classicTheme=appConfig.theme==='tron'?(validSavedClassicTheme?savedClassicTheme:'midnight'):appConfig.theme;colorSelect.value=classicTheme;document.getElementById('weather-city').value=appConfig.weather.city;document.getElementById('weather-state').value=appConfig.weather.state;document.getElementById('bot-name').value=appConfig.bot.name;let pRaw=String(appConfig.bot.personality||'default').toLowerCase();document.getElementById('bot-personality').value=pRaw.includes('tars')?'tars':((pRaw.includes('costanza')||pRaw.includes('george'))?'costanza':(pRaw.includes('stewie')?'stewie':'default'));document.getElementById('bot-response-length').value=appConfig.bot.response_length;document.getElementById('ollama-schedule-enabled').checked=appConfig.ollama.schedule_enabled;document.getElementById('ollama-schedule-start').value=appConfig.ollama.start_time;document.getElementById('ollama-schedule-end').value=appConfig.ollama.end_time;document.getElementById('auto-update-enabled').checked=appConfig.auto_update.enabled;updateKnownDevicesList();syncNoaaControls();syncBotBroadcastControls();syncBotReplyTargetControls();applyTheme(appConfig.theme,false)}
 const weatherIcons={sun:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>',partly:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="16" cy="7" r="3"/><path d="M16 2v1m0 8v1m5-5h-1m-8 0h-1M5 19h12a3 3 0 0 0 .3-6A5 5 0 0 0 8 11.5 3.8 3.8 0 0 0 5 19Z"/></svg>',cloud:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h13a4 4 0 0 0 .4-8A6 6 0 0 0 7 9.5 4.8 4.8 0 0 0 5 19Z"/></svg>',fog:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14h13a3.5 3.5 0 0 0 .3-7A5.5 5.5 0 0 0 7 6 4 4 0 0 0 5 14Zm-2 4h14m-10 3h14"/></svg>',rain:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15h13a3.5 3.5 0 0 0 .3-7A5.5 5.5 0 0 0 7 7 4 4 0 0 0 5 15Zm2 3-1 2m7-2-1 2m7-2-1 2"/></svg>',snow:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14h13a3.5 3.5 0 0 0 .3-7A5.5 5.5 0 0 0 7 6 4 4 0 0 0 5 14Zm2 4h.01M12 19h.01M18 18h.01"/></svg>',storm:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14h13a3.5 3.5 0 0 0 .3-7A5.5 5.5 0 0 0 7 6 4 4 0 0 0 5 14Zm8 1-3 4h3l-1 3 4-5h-3l1-2"/></svg>'};
 function weatherIconName(code){if(code===null||code===undefined||!Number.isFinite(Number(code)))return 'cloud';code=Number(code);if(code===0)return 'sun';if(code===1||code===2)return 'partly';if(code===45||code===48)return 'fog';if(code===51||code===53||code===55||code===56||code===57||code===61||code===63||code===65||code===66||code===67||code===80||code===81||code===82)return 'rain';if(code===71||code===73||code===75||code===77||code===85||code===86)return 'snow';if(code===95||code===96||code===99)return 'storm';return 'cloud'}
 function renderWeatherIcon(code,condition='Weather condition unavailable'){let icon=document.getElementById('weather-icon');icon.innerHTML=weatherIcons[weatherIconName(code)]||weatherIcons.cloud;icon.setAttribute('aria-label',condition);icon.title=condition}
@@ -5756,7 +5782,52 @@ function botTerminalLine(cls,text){let out=document.getElementById('bot-terminal
 async function typewriterEffect(element,text,speed=30){let index=0;element.textContent='';return new Promise(resolve=>{let interval=setInterval(()=>{if(index<text.length){element.textContent+=text[index];element.parentElement.scrollTop=element.parentElement.scrollHeight;index++}else{clearInterval(interval);resolve()}},speed)})}
 async function sendBotTerminal(event){event.preventDefault();let input=document.getElementById('bot-terminal-text'),send=document.getElementById('bot-terminal-send'),message=input.value.trim();if(!message)return;input.value='';botTerminalLine('you','> '+message);send.disabled=true;let pending=botTerminalLine('sys','thinking...');try{let response=await fetch('/api/bot-console',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message})}),data=await response.json();pending.remove();if(!response.ok)throw new Error(data.error||'Request failed');let botLine=botTerminalLine('bot','');await typewriterEffect(botLine,data.reply||'(no reply)',30)}catch(error){pending.remove();botTerminalLine('err','Error: '+error.message)}finally{send.disabled=false;input.focus()}}
 async function clearBotTerminal(){document.getElementById('bot-terminal-output').replaceChildren();try{await fetch('/api/bot-console',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reset:true})})}catch(error){}}
-async function saveBotSettings(event){event.preventDefault();let name=document.getElementById('bot-name').value.trim(),personality=document.getElementById('bot-personality').value.trim(),responseLength=document.getElementById('bot-response-length').value,greetNewUsers=document.getElementById('bot-greet-new-users').checked,statusMessage=document.getElementById('bot-settings-status');if(!name||!personality){statusMessage.textContent='Enter a bot name and personality.';statusMessage.dataset.state='error';return}await saveAppConfig({...appConfig,bot:{...appConfig.bot,name,personality,response_length:responseLength,greet_new_users:greetNewUsers}},'bot-settings-status')}
+let _botReplySelectedTargets=[];
+function renderBotReplySelectedTargets(){
+  let box=document.getElementById('bot-reply-selected-targets');if(!box)return;
+  box.replaceChildren();
+  if(!_botReplySelectedTargets.length){
+    let empty=document.createElement('span');empty.className='settings-description';empty.textContent='All channels, room servers, and nodes allowed (default).';box.appendChild(empty);return;
+  }
+  _botReplySelectedTargets.forEach((item,idx)=>{
+    let chip=document.createElement('span');chip.style.cssText='display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;border:1px solid var(--border);background:var(--panel-bg);font-size:12px';
+    let lbl=document.createElement('span');lbl.textContent=`${item.label} (${item.kind==='channel'?'Channel':(item.kind==='room'?'Room Server':'Node')})`;
+    let rm=document.createElement('button');rm.type='button';rm.className='secondary';rm.textContent='×';rm.style.cssText='padding:0 5px;font-size:12px;line-height:1.2';
+    rm.onclick=()=>{_botReplySelectedTargets.splice(idx,1);renderBotReplySelectedTargets();};
+    chip.append(lbl,rm);box.appendChild(chip);
+  });
+}
+function renderBotReplyTargetSuggestions(){
+  let inp=document.getElementById('bot-reply-target-search'),sug=document.getElementById('bot-reply-target-suggestions');
+  if(!inp||!sug)return;
+  let q=inp.value.trim().toLowerCase();
+  let cands=_noaaAllCandidates().filter(c=>!_botReplySelectedTargets.some(s=>s.kind===c.kind&&s.target.toLowerCase()===c.target.toLowerCase())&&(!q||c.label.toLowerCase().includes(q)||c.target.toLowerCase().includes(q)));
+  sug.replaceChildren();
+  if(!cands.length){sug.hidden=true;return;}
+  cands.slice(0,25).forEach(c=>{
+    let btn=document.createElement('button');btn.type='button';btn.className='secondary';
+    btn.style.cssText='text-align:left;padding:6px 8px;font-size:12px;display:flex;justify-content:space-between;align-items:center';
+    btn.innerHTML=`<span>${c.label}</span><small style="opacity:0.7">${c.kind==='channel'?'Channel':(c.kind==='room'?'Room Server':'Node')}</small>`;
+    btn.onclick=()=>{_botReplySelectedTargets.push({kind:c.kind,target:c.target,label:c.label});inp.value='';sug.hidden=true;renderBotReplySelectedTargets();};
+    sug.appendChild(btn);
+  });
+  sug.hidden=false;
+}
+function syncBotReplyTargetControls(){
+  let rt=((appConfig&&appConfig.bot)&&appConfig.bot.reply_targets)||{};
+  let cands=_noaaAllCandidates();
+  let findLbl=(kind,t)=>{let m=cands.find(c=>c.kind===kind&&c.target.toLowerCase()===String(t).toLowerCase());return m?m.label:String(t);};
+  _botReplySelectedTargets=[];
+  (Array.isArray(rt.channels)?rt.channels:[]).forEach(c=>_botReplySelectedTargets.push({kind:'channel',target:String(c),label:findLbl('channel',c)}));
+  (Array.isArray(rt.room_servers)?rt.room_servers:[]).forEach(r=>_botReplySelectedTargets.push({kind:'room',target:String(r),label:findLbl('room',r)}));
+  (Array.isArray(rt.nodes)?rt.nodes:[]).forEach(n=>_botReplySelectedTargets.push({kind:'node',target:String(n),label:findLbl('node',n)}));
+  renderBotReplySelectedTargets();
+}
+document.addEventListener('click',e=>{
+  let inp=document.getElementById('bot-reply-target-search'),sug=document.getElementById('bot-reply-target-suggestions');
+  if(sug&&inp&&!sug.contains(e.target)&&e.target!==inp)sug.hidden=true;
+});
+async function saveBotSettings(event){event.preventDefault();let name=document.getElementById('bot-name').value.trim(),personality=document.getElementById('bot-personality').value.trim(),responseLength=document.getElementById('bot-response-length').value,greetNewUsers=document.getElementById('bot-greet-new-users').checked,statusMessage=document.getElementById('bot-settings-status');if(!name||!personality){statusMessage.textContent='Enter a bot name and personality.';statusMessage.dataset.state='error';return}let reply_targets={channels:_botReplySelectedTargets.filter(x=>x.kind==='channel').map(x=>Number(x.target)),room_servers:_botReplySelectedTargets.filter(x=>x.kind==='room').map(x=>x.target),nodes:_botReplySelectedTargets.filter(x=>x.kind==='node').map(x=>x.target)};await saveAppConfig({...appConfig,bot:{...appConfig.bot,name,personality,response_length:responseLength,greet_new_users:greetNewUsers,reply_targets}},'bot-settings-status')}
 async function changeDashboardPassword(event){event.preventDefault();let form=event.currentTarget,currentPassword=document.getElementById('dashboard-current-password').value,newPassword=document.getElementById('dashboard-new-password').value,confirmPassword=document.getElementById('dashboard-confirm-password').value,statusMessage=document.getElementById('dashboard-password-status'),submitButton=form.querySelector('button[type="submit"]');statusMessage.dataset.state='';if(newPassword!==confirmPassword){statusMessage.textContent='New passwords do not match.';statusMessage.dataset.state='error';return}submitButton.disabled=true;statusMessage.textContent='Changing dashboard password...';try{let response=await fetch('/api/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current_password:currentPassword,new_password:newPassword,confirm_password:confirmPassword})}),data=await response.json();if(!response.ok)throw new Error(data.error||'Password could not be changed');statusMessage.textContent='Dashboard password changed.';statusMessage.dataset.state='success'}catch(error){statusMessage.textContent=error.message;statusMessage.dataset.state='error'}finally{form.reset();submitButton.disabled=false}}
 async function saveGreetingSetting(enabled){let checkbox=document.getElementById('bot-greet-new-users'),statusMessage=document.getElementById('bot-settings-status');if(enabled&&!appConfig.bot.greet_channel){checkbox.checked=false;statusMessage.textContent='Send /greet on in the channel where you want greetings sent.';statusMessage.dataset.state='error';return}await saveAppConfig({...appConfig,bot:{...appConfig.bot,greet_new_users:enabled}},'bot-settings-status')}
 async function saveWeatherLocation(event){event.preventDefault();let city=document.getElementById('weather-city').value.trim(),state=document.getElementById('weather-state').value.trim();if(!city){let statusMessage=document.getElementById('weather-settings-status');statusMessage.textContent='Enter a city.';statusMessage.dataset.state='error';return}await saveAppConfig({...appConfig,weather:{city,state}},'weather-settings-status');if(document.getElementById('weather-settings-status').dataset.state==='success')loadLocalWeather()}
@@ -6506,9 +6577,10 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 <section id="settings-bot-panel" class="settings-tab-panel" hidden>
 <form class="settings-grid" onsubmit="saveBotSettings(event)">
 <div class="settings-item"><label for="bot-name">Bot name</label><input id="bot-name" name="name" maxlength="40" required><p class="settings-description">Shown as the reply prefix in channel messages.</p></div>
-<div class="settings-item"><label for="bot-personality">Personality</label><select id="bot-personality" name="personality"><option value="default">Default (MeshCore Assistant)</option><option value="tars">TARS (Interstellar)</option><option value="costanza">George Costanza (Seinfeld)</option><option value="stewie">Stewie Griffin (Family Guy)</option></select><p class="settings-description">Character voice for AI chat and ping/test/path replies. Admins can also DM /settings personality tars|costanza|stewie|default.</p></div>
+<div class="settings-item"><label for="bot-personality">Personality</label><select id="bot-personality" name="personality"><option value="default">Helpful Relay Operator (Default)</option><option value="tars">Dry-Wit Tactical AI</option><option value="costanza">Neurotic Overthinker</option><option value="stewie">Posh Evil Mastermind</option></select><p class="settings-description">Character voice for AI chat and ping/test/path replies. Admins can also DM /settings personality tars|costanza|stewie|default.</p></div>
 <div class="settings-item"><label><input type="checkbox" id="bot-greet-new-users" onchange="saveGreetingSetting(this.checked)"> Greet new users</label><p class="settings-description">Send /greet on in the channel where you want greetings sent. Off by default.</p></div>
 <div class="settings-item"><label for="bot-response-length">Response length</label><select id="bot-response-length" name="response_length"><option value="short">Short (up to 3 packets)</option><option value="medium">Medium (up to 6 packets)</option><option value="long">Long (up to 12 packets)</option></select><p class="settings-description">Caps how many mesh-radio packets a direct message or channel reply can use, so long answers don't flood the network.</p></div>
+<div class="settings-item" style="grid-column:1 / -1"><label for="bot-reply-target-search">Bot Auto-Reply Targets (Channels, Room Servers &amp; Nodes)</label><p class="settings-description">Choose which channels, room servers, or nodes the bot responds to. Leave empty to allow all.</p><div id="bot-reply-selected-targets" style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0"></div><div style="position:relative"><input id="bot-reply-target-search" autocomplete="off" placeholder="Search channels, room servers, or nodes to allow..." oninput="renderBotReplyTargetSuggestions()" onfocus="renderBotReplyTargetSuggestions()"><div id="bot-reply-target-suggestions" hidden style="margin-top:4px;max-height:190px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;background:var(--panel-bg);padding:4px;display:flex;flex-direction:column;gap:4px"></div></div></div>
 <div class="settings-actions"><button type="submit">Save bot settings</button><p id="bot-settings-status" class="preferences-status" aria-live="polite"></p></div>
 </form>
 <hr style="margin:18px 0;opacity:0.2"><form class="weather-settings-layout" onsubmit="saveBotBroadcastSettings(event)"><h3 style="margin:0 0 8px">Bot Scheduled Broadcast</h3><label class="settings-item-full"><input type="checkbox" id="bot-bcast-enabled"> Enable scheduled bot broadcast</label><label for="bot-bcast-hms">Broadcast Every (HH:MM:SS)<input id="bot-bcast-hms" value="01:00:00" placeholder="01:00:00" pattern="\d{1,2}:\d{2}:\d{2}"></label><label class="settings-item-full" for="bot-bcast-msg">Broadcast Message or AI Prompt<input id="bot-bcast-msg" maxlength="500" placeholder="e.g. MeshCore AI Bot online! (or prefix with ai: for a fresh AI message each run)"></label><div class="settings-item-full"><label for="bot-target-search" style="font-weight:600">Broadcast Targets (Channels, Room Servers &amp; Nodes)</label><p class="settings-description" style="margin:2px 0 8px">Search channels, room servers, or nodes to build your bot broadcast target list.</p><div id="bot-selected-targets" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px"></div><div style="position:relative"><input id="bot-target-search" autocomplete="off" placeholder="Search channels, room servers, or nodes to add..." oninput="renderBotTargetSuggestions()" onfocus="renderBotTargetSuggestions()"><div id="bot-target-suggestions" hidden style="margin-top:4px;max-height:210px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;background:var(--panel-bg);padding:4px;display:flex;flex-direction:column;gap:4px"></div></div></div><div class="settings-actions"><button type="submit">Save bot broadcast</button><button type="button" class="secondary" id="bot-bcast-test-btn" onclick="runBotBroadcastNow()">Broadcast Now</button><p id="bot-bcast-status" class="preferences-status" aria-live="polite"></p></div></form><hr style="margin:18px 0;opacity:0.2"><div class="bot-terminal" id="bot-terminal"><div class="bot-terminal-bar"><span>BOT TERMINAL</span><span class="bot-terminal-note">Local test chat &middot; not sent to the MeshCore device</span><button type="button" onclick="clearBotTerminal()">Clear</button></div><div class="bot-terminal-output" id="bot-terminal-output" role="log" aria-live="polite"></div><form class="bot-terminal-input" onsubmit="sendBotTerminal(event)"><span>&gt;</span><input id="bot-terminal-text" autocomplete="off" maxlength="2000" placeholder="Ask the model something..."><button type="submit" id="bot-terminal-send">Send</button></form></div>
