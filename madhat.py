@@ -5960,7 +5960,7 @@ function promptRoomChatLogin(peer){
   let guestBtn=document.createElement('button');
   guestBtn.type='button';guestBtn.textContent='VIEW STATUS AS GUEST';
   guestBtn.style.cssText='width:100%;padding:8px 12px;border-radius:6px;border:1px solid #374151;background:#161f2e;color:#d1d5db;font-size:10.5px;font-weight:600;letter-spacing:0.04em;cursor:pointer';
-  guestBtn.onclick=()=>{ov.remove();applyRoomLockState(peer);};
+  guestBtn.onclick=()=>{authenticatedRooms.add(id);applyRoomLockState(peer);ov.remove();};
   pw.addEventListener('keydown',e=>{if(e.key==='Enter')loginBtn.click();if(e.key==='Escape')guestBtn.click();});
   card.append(closeX,lockWrap,title,sub,pwWrap,remRow,err,loginBtn,divider,guestNote,guestBtn);
   ov.append(card);document.body.append(ov);pw.focus();
@@ -7869,10 +7869,14 @@ async def manage_contact_handler(request):
                         commands.send_login_sync(contact, password, min_timeout=8),
                         timeout=30,
                     )
-            login_ok_type = getattr(EventType, "LOGIN_SUCCESS", None)
+                if (event is None or event.type == EventType.ERROR) and peer_type == 3 and hasattr(commands, "send_login"):
+                    res = await commands.send_login(contact, password)
+                    if res is not None and res.type != EventType.ERROR:
+                        event = res
             login_fail_type = getattr(EventType, "LOGIN_FAILED", None)
-            if event is None or event.type in {EventType.ERROR, login_fail_type} or (login_ok_type is not None and event.type != login_ok_type):
-                return web.json_response({"error": "Login failed or timed out. Check the password."}, status=401)
+            if event is None or event.type in {EventType.ERROR, login_fail_type}:
+                err_msg = "Incorrect password." if (event is not None and event.type == login_fail_type) else "Login failed or timed out. Check the password."
+                return web.json_response({"error": err_msg}, status=401)
             log_to_dash(f"Remote management login to {name}")
             return web.json_response({"ok": True})
         if action == "status":
