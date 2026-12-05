@@ -359,11 +359,18 @@ fi
 
 LOGO_SCRIPT="$SCRIPT_DIR/assets/fastfetch-logo.sh"
 if [[ -f "$LOGO_SCRIPT" ]]; then
-  # Explicit width/height keep fastfetch from mis-measuring the ANSI-colored
-  # logo (which otherwise makes the info text interleave with the art).
-  fastfetch --logo-type data-raw --logo "$(bash "$LOGO_SCRIPT")" --logo-width 70 --logo-height 50
-else
-  fastfetch
+  bash "$LOGO_SCRIPT" | python3 -c '
+import re, shutil, sys
+cols = shutil.get_terminal_size((80, 24)).columns
+ansi = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+lines = [l.rstrip("\r\n") for l in sys.stdin]
+max_w = max((len(ansi.sub("", l)) for l in lines), default=0)
+pad = max((cols - max_w) // 2, 0)
+print()
+for l in lines:
+    print((" " * pad) + l if l.strip() else "")
+print()
+'
 fi
 
 echo ""

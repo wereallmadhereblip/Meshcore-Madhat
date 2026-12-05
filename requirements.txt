@@ -1,3 +1,4 @@
 aiohttp
 ollama
 meshcore
+vosk
