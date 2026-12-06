@@ -3763,23 +3763,29 @@ async def handle_incoming_message(event):
                     break
         if not room_sender:
             room_sender = sig_hex.upper()
-    if _is_room and ":" in text:
-        _prefix, _rest = text.split(":", 1)
-        _cand = _prefix.strip()
-        if _cand and len(_cand) <= 40:
-            if _cand.lower() == str(bot_settings.get("name", "")).strip().lower():
+    if _is_room:
+        _rm_match = re.match(r"^\s*(?:\[([^\]]{1,40})\]|([^:\r\n\[]{1,40}):)\s*(.*)$", text, re.S)
+        if _rm_match:
+            _cand = (_rm_match.group(1) or _rm_match.group(2) or "").strip()
+            _rest = (_rm_match.group(3) or "").strip()
+            if _cand and _cand.lower() == str(bot_settings.get("name", "")).strip().lower():
                 return
-            if not room_sender:
+            if _cand and not room_sender:
                 room_sender = _cand
-            query_text = _rest.strip() or text
+            if _rest:
+                query_text = _rest
 
     if not _is_bot_reply_allowed("room" if _is_room else "node", resolved_sender):
         return
     reply = await handle_mesh_probe(query_text, str(sender), packet, info)
     if reply is None:
         reply = await generate_ai_response(f"{resolved_sender}:{room_sender}" if room_sender else sender, query_text)
-    if room_sender and reply and not str(reply).startswith(f"@[{room_sender}]"):
-        reply = f"@[{room_sender}] {reply}"
+    if _is_room and room_sender and reply:
+        if isinstance(reply, SingleMessage):
+            if not str(reply).startswith(f"@[{room_sender}]"):
+                reply = SingleMessage(f"@[{room_sender}] {reply}")
+        elif not str(reply).startswith(f"@[{room_sender}]"):
+            reply = f"@[{room_sender}] {reply}"
     log_to_dash(f"AI reply: {reply}")
     dm_limit = max(6, current_reply_packet_limit()) if text.strip().lower().startswith('/help') else current_reply_packet_limit()
     reply_parts = split_reply_into_messages(reply, max_parts=dm_limit)
@@ -3883,11 +3889,15 @@ async def handle_incoming_channel_message(event):
             prompt,
             allow_settings_update=False,
         )
-    # Weather answers are addressed to the asker so others in the channel can tell who it's for.
+    # Address all channel replies to the asker so others in the channel can tell who it's for.
     sender_match = re.match(r"^\s*(?:\[([^\]]{1,40})\]|([^:\r\n\[]{1,40}):)\s", text)
-    sender_name = (sender_match.group(1) or sender_match.group(2)).strip() if sender_match else ""
-    if isinstance(reply, SingleMessage) and sender_name:
-        reply = SingleMessage(f"@[{sender_name}] {reply}")
+    sender_name = (sender_match.group(1) or sender_match.group(2)).strip() if sender_match else (ch_sender if ch_sender and ch_sender != "Node" else "")
+    if reply and sender_name:
+        if isinstance(reply, SingleMessage):
+            if not str(reply).startswith(f"@[{sender_name}]"):
+                reply = SingleMessage(f"@[{sender_name}] {reply}")
+        elif not str(reply).startswith(f"@[{sender_name}]"):
+            reply = f"@[{sender_name}] {reply}"
     log_to_dash(f"AI channel reply: {reply}")
     reply_parts = split_reply_into_messages(
         reply,
