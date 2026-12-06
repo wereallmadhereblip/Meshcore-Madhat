@@ -3954,7 +3954,7 @@ load_discovered_nodes()
 MQTT_BRIDGE_STATS = {"forwarded": 0, "last_publish": None, "last_error": ""}
 
 def _get_mqtt_bridge_cfg():
-    cfg = load_config() if "load_config" in globals() else {}
+    cfg = app_config if "app_config" in globals() and isinstance(app_config, dict) else {}
     mb = cfg.get("mqtt_bridge") if isinstance(cfg, dict) else {}
     mb = mb if isinstance(mb, dict) else {}
     return {
@@ -4008,7 +4008,7 @@ def _forward_packet_to_livemap(payload):
         oid = str(app_state.get("self_public_key") or "madhat-gateway")
         oname = str(app_state.get("node_name") or app_state.get("device_name") or "MeshCore-Madhat")
         pkt = {
-            "raw": raw_hex.replace(" ", "").strip().upper(),
+            "raw": (raw_hex.replace(" ", "").strip().upper()[4:] if ("raw_hex" in payload and len(raw_hex.replace(" ", "").strip()) > 8) else raw_hex.replace(" ", "").strip().upper()),
             "SNR": payload.get("snr") or payload.get("SNR") or 0,
             "RSSI": payload.get("rssi") or payload.get("RSSI") or 0,
             "origin": oname, "origin_id": oid,
@@ -9619,7 +9619,7 @@ async def mqtt_bridge_get_handler(request):
 
 async def mqtt_bridge_post_handler(request):
     body = await request.json()
-    cfg = load_config() if "load_config" in globals() else {}
+    cfg = app_config if "app_config" in globals() and isinstance(app_config, dict) else {}
     cfg["mqtt_bridge"] = {
         "enabled": bool(body.get("enabled", True)),
         "host": str(body.get("host") or "127.0.0.1").strip(),
@@ -9628,8 +9628,8 @@ async def mqtt_bridge_post_handler(request):
         "username": str(body.get("username") or "").strip(),
         "password": str(body.get("password") or ""),
     }
-    if "save_config" in globals():
-        save_config(cfg)
+    if "write_app_config" in globals():
+        write_app_config(cfg)
     else:
         Path("config.json").write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
     _publish_mqtt_bridge_status()
