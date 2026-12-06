@@ -4,3 +4,5 @@ notebooks/cifar_net.pth
 __pycache__/
 *.py[cod]
 .venv/
+peers_cache.json
+config.json

@@ -383,3 +383,6 @@ nohup "$APP_DIR/.venv/bin/python" "$APP_DIR/madhat.py" >/tmp/madhat.log 2>&1 &
 
 echo "Dashboard started in background. Check logs with: tail -f /tmp/madhat.log"
 exit 0
+
+[ -f "$REPO_DIR/config.json" ] || cp "$REPO_DIR/config.example.json" "$REPO_DIR/config.json"
+[ -f "$REPO_DIR/peers_cache.json" ] || echo "{}" > "$REPO_DIR/peers_cache.json"
