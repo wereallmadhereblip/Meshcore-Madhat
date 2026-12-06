@@ -3941,28 +3941,70 @@ def save_discovered_nodes():
 
 load_discovered_nodes()
 
+MQTT_BRIDGE_STATS = {"forwarded": 0, "last_publish": None, "last_error": ""}
+
+def _get_mqtt_bridge_cfg():
+    cfg = load_config() if "load_config" in globals() else {}
+    mb = cfg.get("mqtt_bridge") if isinstance(cfg, dict) else {}
+    mb = mb if isinstance(mb, dict) else {}
+    return {
+        "enabled": bool(mb.get("enabled", True)),
+        "host": str(mb.get("host") or "127.0.0.1").strip(),
+        "port": int(mb.get("port") or 1883),
+        "topic_prefix": str(mb.get("topic_prefix") or "meshcore/BDL").strip().strip("/"),
+        "username": str(mb.get("username") or "").strip(),
+        "password": str(mb.get("password") or ""),
+    }
+
+def _mqtt_pub_async(topic, msg):
+    mb = _get_mqtt_bridge_cfg()
+    if not mb["enabled"] or not mb["host"]:
+        return False
+    cmd = ["mosquitto_pub", "-h", mb["host"], "-p", str(mb["port"]), "-t", topic, "-m", json.dumps(msg)]
+    if mb["username"]:
+        cmd += ["-u", mb["username"]]
+    if mb["password"]:
+        cmd += ["-P", mb["password"]]
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        MQTT_BRIDGE_STATS["forwarded"] += 1
+        MQTT_BRIDGE_STATS["last_publish"] = datetime.now(timezone.utc).isoformat()
+        MQTT_BRIDGE_STATS["last_error"] = ""
+        return True
+    except Exception as exc:
+        MQTT_BRIDGE_STATS["last_error"] = str(exc)
+        return False
+
+def _publish_mqtt_bridge_status():
+    mb = _get_mqtt_bridge_cfg()
+    oid = str(app_state.get("self_public_key") or "madhat-gateway")
+    oname = str(app_state.get("node_name") or app_state.get("device_name") or "MeshCore-Madhat")
+    dev = app_state.get("device_settings") if isinstance(app_state.get("device_settings"), dict) else {}
+    payload = {
+        "status": "online" if app_state.get("connected") else "offline",
+        "origin": oname, "origin_id": oid, "name": oname, "role": "companion",
+        "lat": dev.get("adv_lat") or 0, "lon": dev.get("adv_lon") or 0,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+    return _mqtt_pub_async(f"{mb['topic_prefix']}/{oid}/status", payload)
+
 def _forward_packet_to_livemap(payload):
     try:
-        if not isinstance(payload, dict):
+        if not isinstance(payload, dict) or not _get_mqtt_bridge_cfg()["enabled"]:
             return
         raw_hex = payload.get("raw_hex") or payload.get("raw") or payload.get("packet")
         if not isinstance(raw_hex, str) or len(raw_hex.strip()) < 6:
             return
-        clean_hex = raw_hex.replace(" ", "").strip().upper()
-        origin_id = str(app_state.get("self_public_key") or "madhat-gateway")
-        origin_name = str(app_state.get("node_name") or "MeshCore-Madhat")
-        pkt = json.dumps({
-            "raw": clean_hex,
+        oid = str(app_state.get("self_public_key") or "madhat-gateway")
+        oname = str(app_state.get("node_name") or app_state.get("device_name") or "MeshCore-Madhat")
+        pkt = {
+            "raw": raw_hex.replace(" ", "").strip().upper(),
             "SNR": payload.get("snr") or payload.get("SNR") or 0,
             "RSSI": payload.get("rssi") or payload.get("RSSI") or 0,
-            "origin": origin_name,
-            "origin_id": origin_id,
-            "timestamp": datetime.now(timezone.utc).isoformat()
-        })
-        subprocess.Popen(
-            ["mosquitto_pub", "-h", "127.0.0.1", "-t", f"meshcore/BDL/{origin_id}/packets", "-m", pkt],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        )
+            "origin": oname, "origin_id": oid,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+        _mqtt_pub_async(f"{_get_mqtt_bridge_cfg()['topic_prefix']}/{oid}/packets", pkt)
     except Exception:
         pass
 
@@ -6511,7 +6553,10 @@ async function addDiscoveredAsContact(node,nodeType,btn){
   }
 }
 
-async function loadDeviceSettings(){deviceSettingsLoaded=false;loadedDeviceSettings=null;let statusMessage=document.getElementById('device-settings-status');statusMessage.dataset.state='';statusMessage.textContent='Loading settings from device...';try{let response=await fetch('/api/device-settings'),data=await response.json();if(!response.ok)throw new Error(data.error||'Device settings could not be loaded');loadedDeviceSettings=data;document.getElementById('device-name').value=data.name||'';document.getElementById('advert-lat').value=data.adv_lat??'';document.getElementById('advert-lon').value=data.adv_lon??'';document.getElementById('rx-delay').value=data.rx_delay??'';document.getElementById('airtime-factor').value=data.airtime_factor??'';document.getElementById('telemetry-mode-base').value=data.telemetry_mode_base??0;document.getElementById('telemetry-mode-loc').value=data.telemetry_mode_loc??0;document.getElementById('telemetry-mode-env').value=data.telemetry_mode_env??0;document.getElementById('advert-location-policy').value=data.adv_loc_policy??0;document.getElementById('manual-add-contacts').checked=Boolean(data.manual_add_contacts);document.getElementById('multi-acks').checked=Boolean(data.multi_acks);document.getElementById('custom-radio-frequency').value=data.radio_freq??'';document.getElementById('custom-radio-bandwidth').value=data.radio_bw??'';document.getElementById('custom-radio-spreading-factor').value=data.radio_sf??'';document.getElementById('custom-radio-coding-rate').value=data.radio_cr??'';let matchingProfile=Object.entries(commonRadioProfiles).find(([,profile])=>Number(profile.radio_bw)===Number(data.radio_bw)&&Number(profile.radio_sf)===Number(data.radio_sf)&&Number(profile.radio_cr)===Number(data.radio_cr));document.getElementById('radio-profile').value=matchingProfile?.[0]||'custom';setCustomRadioMode();let maximum=Number(data.max_tx_power??30);populatePowerOptions(maximum,data.tx_power);document.getElementById('tx-power-limit').textContent='Device maximum: '+maximum+' dBm';deviceSettingsLoaded=true;refreshDiscoveredNodes();statusMessage.textContent='Settings loaded from device.';statusMessage.dataset.state='success'}catch(error){statusMessage.textContent=error.message;statusMessage.dataset.state='error'}}
+async function loadMqttBridge(){let st=document.getElementById("mqtt-bridge-status");try{let r=await fetch("/api/mqtt-bridge"),d=await r.json();if(!r.ok)throw new Error(d.error||"Failed to load");document.getElementById("mqtt-bridge-enabled").checked=Boolean(d.enabled);document.getElementById("mqtt-bridge-host").value=d.host||"127.0.0.1";document.getElementById("mqtt-bridge-port").value=d.port||1883;document.getElementById("mqtt-bridge-topic").value=d.topic_prefix||"meshcore/BDL";document.getElementById("mqtt-bridge-user").value=d.username||"";document.getElementById("mqtt-bridge-pass").value=d.password||"";if(st){st.dataset.state="success";st.textContent=(d.enabled?"Bridge active":"Bridge disabled")+" · Forwarded: "+(d.forwarded||0)+(d.last_publish?" · Last: "+d.last_publish:"");}}catch(e){if(st){st.dataset.state="error";st.textContent=e.message;}}}
+async function saveMqttBridge(){let st=document.getElementById("mqtt-bridge-status");try{let body={enabled:document.getElementById("mqtt-bridge-enabled").checked,host:document.getElementById("mqtt-bridge-host").value.trim(),port:Number(document.getElementById("mqtt-bridge-port").value)||1883,topic_prefix:document.getElementById("mqtt-bridge-topic").value.trim()||"meshcore/BDL",username:document.getElementById("mqtt-bridge-user").value.trim(),password:document.getElementById("mqtt-bridge-pass").value};let r=await fetch("/api/mqtt-bridge",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),d=await r.json();if(!r.ok)throw new Error(d.error||"Save failed");await loadMqttBridge();if(st){st.dataset.state="success";st.textContent="MQTT bridge settings saved.";}}catch(e){if(st){st.dataset.state="error";st.textContent=e.message;}}}
+async function testMqttBridge(){let st=document.getElementById("mqtt-bridge-status");try{let r=await fetch("/api/mqtt-bridge/test",{method:"POST"}),d=await r.json();if(!r.ok)throw new Error(d.error||"Publish failed");await loadMqttBridge();if(st){st.dataset.state="success";st.textContent="Published node status beacon to MQTT broker.";}}catch(e){if(st){st.dataset.state="error";st.textContent=e.message;}}}
+async function loadDeviceSettings(){loadMqttBridge();deviceSettingsLoaded=false;loadedDeviceSettings=null;let statusMessage=document.getElementById('device-settings-status');statusMessage.dataset.state='';statusMessage.textContent='Loading settings from device...';try{let response=await fetch('/api/device-settings'),data=await response.json();if(!response.ok)throw new Error(data.error||'Device settings could not be loaded');loadedDeviceSettings=data;document.getElementById('device-name').value=data.name||'';document.getElementById('advert-lat').value=data.adv_lat??'';document.getElementById('advert-lon').value=data.adv_lon??'';document.getElementById('rx-delay').value=data.rx_delay??'';document.getElementById('airtime-factor').value=data.airtime_factor??'';document.getElementById('telemetry-mode-base').value=data.telemetry_mode_base??0;document.getElementById('telemetry-mode-loc').value=data.telemetry_mode_loc??0;document.getElementById('telemetry-mode-env').value=data.telemetry_mode_env??0;document.getElementById('advert-location-policy').value=data.adv_loc_policy??0;document.getElementById('manual-add-contacts').checked=Boolean(data.manual_add_contacts);document.getElementById('multi-acks').checked=Boolean(data.multi_acks);document.getElementById('custom-radio-frequency').value=data.radio_freq??'';document.getElementById('custom-radio-bandwidth').value=data.radio_bw??'';document.getElementById('custom-radio-spreading-factor').value=data.radio_sf??'';document.getElementById('custom-radio-coding-rate').value=data.radio_cr??'';let matchingProfile=Object.entries(commonRadioProfiles).find(([,profile])=>Number(profile.radio_bw)===Number(data.radio_bw)&&Number(profile.radio_sf)===Number(data.radio_sf)&&Number(profile.radio_cr)===Number(data.radio_cr));document.getElementById('radio-profile').value=matchingProfile?.[0]||'custom';setCustomRadioMode();let maximum=Number(data.max_tx_power??30);populatePowerOptions(maximum,data.tx_power);document.getElementById('tx-power-limit').textContent='Device maximum: '+maximum+' dBm';deviceSettingsLoaded=true;refreshDiscoveredNodes();statusMessage.textContent='Settings loaded from device.';statusMessage.dataset.state='success'}catch(error){statusMessage.textContent=error.message;statusMessage.dataset.state='error'}}
 async function saveDeviceSettings(event){event.preventDefault();let statusMessage=document.getElementById('device-settings-status'),form=new FormData(event.currentTarget);if(!loadedDeviceSettings){statusMessage.textContent='Load settings from the connected device first.';statusMessage.dataset.state='error';return}let profile=form.get('radio_profile'),values={name:String(form.get('name')||'').trim(),adv_lat:Number(form.get('adv_lat')),adv_lon:Number(form.get('adv_lon')),rx_delay:Number(form.get('rx_delay')),airtime_factor:Number(form.get('airtime_factor')),telemetry_mode_base:Number(form.get('telemetry_mode_base')),telemetry_mode_loc:Number(form.get('telemetry_mode_loc')),telemetry_mode_env:Number(form.get('telemetry_mode_env')),adv_loc_policy:Number(form.get('adv_loc_policy')),manual_add_contacts:form.get('manual_add_contacts')==='on',multi_acks:form.get('multi_acks')==='on'},radio=profile==='custom'?{radio_freq:Number(form.get('radio_freq')),radio_bw:Number(form.get('radio_bw')),radio_sf:Number(form.get('radio_sf')),radio_cr:Number(form.get('radio_cr'))}:{radio_freq:Number(loadedDeviceSettings.radio_freq),...commonRadioProfiles[profile]};Object.assign(values,radio);let powerMode=form.get('tx_power_mode');values.tx_power=Number(powerMode==='custom'?form.get('custom_tx_power'):powerMode);statusMessage.dataset.state='';statusMessage.textContent='Saving settings to device...';try{let response=await fetch('/api/device-settings',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({values})}),data=await response.json();if(!response.ok)throw new Error(data.error||'Settings could not be saved');deviceSettingsLoaded=false;await loadDeviceSettings();statusMessage.textContent='Device settings saved.';statusMessage.dataset.state='success'}catch(error){statusMessage.textContent=error.message;statusMessage.dataset.state='error'}}
 let connectInFlight=false;
 async function connect(){if(connectInFlight)return;if(connection_type.value==='bluetooth'&&!ble_mac.value){alert('Please select a Bluetooth device first');return}if(connection_type.value==='bluetooth'){document.getElementById('ble-pin-modal').style.display='flex';document.getElementById('ble-pin-input').value='';document.getElementById('ble-pin-input').focus();return}await performConnect('')}
@@ -6728,6 +6773,7 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 <section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">ACTIONS</span><h2>Device actions</h2></div></div><div class="device-action-grid"><button type="button" class="secondary" onclick="runDeviceAction('sync_time')">Sync time</button><button type="button" class="secondary" onclick="runDeviceAction('refresh_contacts')">Refresh contacts</button><button type="button" class="secondary" onclick="runDeviceAction('advert_zero_hop')">Send advert (zero hop)</button><button type="button" class="secondary" onclick="runDeviceAction('advert_flood')">Send advert (flood routed)</button><button type="button" class="secondary" onclick="runDeviceAction('reboot')">Reboot device</button><button type="button" class="secondary danger-action" onclick="runDeviceAction('delete_paths')">Delete all paths</button></div><p id="device-action-status" class="settings-status" aria-live="polite"></p></section>
 <section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">EXPORT</span><h2>GPX export</h2></div></div><div class="device-action-grid"><button type="button" class="secondary" onclick="exportDeviceGpx('repeaters')">Export repeaters</button><button type="button" class="secondary" onclick="exportDeviceGpx('contacts')">Export contacts</button><button type="button" class="secondary" onclick="exportDeviceGpx('all')">Export all</button></div><p id="gpx-export-status" class="settings-status" aria-live="polite"></p></section>
 <section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">DIAGNOSTICS</span><h2>Debug and statistics</h2></div></div><div class="device-action-grid"><button type="button" class="secondary" onclick="showDeviceLogs()">App debug log</button><button type="button" class="secondary" disabled title="BLE transport debug logs are not exposed by the Python client">Companion debug log</button><button type="button" class="secondary" onclick="runDeviceAction('stats',{stats_type:'radio'})">Radio statistics</button><button type="button" class="secondary" onclick="runDeviceAction('stats',{stats_type:'core'})">Core statistics</button><button type="button" class="secondary" onclick="runDeviceAction('stats',{stats_type:'packets'})">Packet statistics</button><button type="button" class="secondary" onclick="runDeviceAction('telemetry')">Self telemetry</button></div><pre id="device-debug-output" class="device-debug-output" hidden></pre></section>
+<section class="card device-settings-card" id="mqtt-bridge-card"><div class="panel-heading"><div><span class="eyebrow">MQTT BRIDGE</span><h2>MeshCore MQTT Bridge</h2></div><button type="button" class="secondary" onclick="testMqttBridge()">Publish Status</button></div><p class="settings-description">Forward live radio RF packets and node status to your local Live Map broker (<code>127.0.0.1:1883</code>) or an external MeshCore MQTT broker.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;padding:0 16px 12px"><label style="display:flex;align-items:center;gap:8px;grid-column:1/-1"><input type="checkbox" id="mqtt-bridge-enabled" checked> Enable MeshCore MQTT Bridge</label><div><label for="mqtt-bridge-host">Broker host</label><input type="text" id="mqtt-bridge-host" value="127.0.0.1" placeholder="127.0.0.1"></div><div><label for="mqtt-bridge-port">Port</label><input type="number" id="mqtt-bridge-port" value="1883" placeholder="1883"></div><div><label for="mqtt-bridge-topic">Topic prefix</label><input type="text" id="mqtt-bridge-topic" value="meshcore/BDL" placeholder="meshcore/BDL"></div><div><label for="mqtt-bridge-user">Username (optional)</label><input type="text" id="mqtt-bridge-user"></div><div><label for="mqtt-bridge-pass">Password (optional)</label><input type="password" id="mqtt-bridge-pass"></div></div><div class="device-action-grid"><button type="button" onclick="saveMqttBridge()">Save MQTT bridge</button><button type="button" class="secondary" onclick="loadMqttBridge()">Refresh status</button></div><p id="mqtt-bridge-status" class="settings-status" aria-live="polite"></p></section>
 <section class="card device-settings-card" id="discovered-nodes-card"><div class="panel-heading"><div><span class="eyebrow">DISCOVERY</span><h2>Discovered nodes</h2></div><button type="button" class="secondary" onclick="refreshDiscoveredNodes()">Refresh</button></div><p class="settings-description">Nodes heard via MeshCore advertisements. Click a node to inspect or add it as a contact.</p><div id="discovered-nodes-list" class="known-devices-list" style="padding:0 16px 12px"></div><div id="discovered-node-detail" style="display:none;margin:0 16px 14px;padding:12px;border:1px solid var(--border);background:var(--panel-raised)"></div><p id="discovered-nodes-status" class="settings-status" aria-live="polite"></p></section>
 <section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">ABOUT</span><h2>MeshCore Dashboard</h2></div></div><p class="settings-description">MeshCore device control with the Ollama-powered local assistant.</p><button class="secondary" type="button" onclick="showDeviceAbout()">About this dashboard</button> <button class="secondary" type="button" onclick="resetDeviceCardOrder()">Reset card layout</button></section>
 </div>
@@ -9561,6 +9607,32 @@ async def openwebrx_stop_handler(request):
         subprocess.run(["sudo", "-n", "systemctl", "start", "noaa-same.service"], capture_output=True)
     return web.json_response({"ok": True})
 
+async def mqtt_bridge_get_handler(request):
+    return web.json_response({**_get_mqtt_bridge_cfg(), **MQTT_BRIDGE_STATS})
+
+async def mqtt_bridge_post_handler(request):
+    body = await request.json()
+    cfg = load_config() if "load_config" in globals() else {}
+    cfg["mqtt_bridge"] = {
+        "enabled": bool(body.get("enabled", True)),
+        "host": str(body.get("host") or "127.0.0.1").strip(),
+        "port": int(body.get("port") or 1883),
+        "topic_prefix": str(body.get("topic_prefix") or "meshcore/BDL").strip().strip("/"),
+        "username": str(body.get("username") or "").strip(),
+        "password": str(body.get("password") or ""),
+    }
+    if "save_config" in globals():
+        save_config(cfg)
+    else:
+        Path("config.json").write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    _publish_mqtt_bridge_status()
+    return web.json_response({"ok": True, **_get_mqtt_bridge_cfg()})
+
+async def mqtt_bridge_test_handler(request):
+    if not _publish_mqtt_bridge_status():
+        return web.json_response({"error": MQTT_BRIDGE_STATS.get("last_error") or "Bridge disabled or unreachable"}, status=400)
+    return web.json_response({"ok": True, **MQTT_BRIDGE_STATS})
+
 def create_app():
     app = web.Application(middlewares=[auth_middleware])
     app.router.add_get("/login", login_page_handler)
@@ -9627,6 +9699,9 @@ def create_app():
     app.router.add_post("/api/clear-device", clear_device_handler)
     app.router.add_post("/api/forget-device", forget_device_handler)
     app.router.add_post("/api/transmit", transmit_handler)
+    app.router.add_get("/api/mqtt-bridge", mqtt_bridge_get_handler)
+    app.router.add_post("/api/mqtt-bridge", mqtt_bridge_post_handler)
+    app.router.add_post("/api/mqtt-bridge/test", mqtt_bridge_test_handler)
     app.router.add_patch("/api/device-settings", update_device_settings_handler)
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)
