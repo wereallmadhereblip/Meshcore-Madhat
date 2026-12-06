@@ -386,3 +386,26 @@ exit 0
 
 [ -f "$REPO_DIR/config.json" ] || cp "$REPO_DIR/config.example.json" "$REPO_DIR/config.json"
 [ -f "$REPO_DIR/peers_cache.json" ] || echo "{}" > "$REPO_DIR/peers_cache.json"
+
+# Ensure persistent system-level auto-restart service for MeshCore-Madhat
+if command -v systemctl >/dev/null 2>&1 && [ -d /etc/systemd/system ]; then
+  sudo tee /etc/systemd/system/meshcore-madhat.service >/dev/null <<'UNIT'
+[Unit]
+Description=MeshCore Madhat Dashboard & Ollama Assistant
+After=network-online.target bluetooth.service mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=$REPO_DIR
+EnvironmentFile=-/etc/environment
+ExecStart=$REPO_DIR/.venv/bin/python $REPO_DIR/madhat.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  sudo systemctl daemon-reload
+  sudo systemctl enable meshcore-madhat.service >/dev/null 2>&1 || true
+fi
