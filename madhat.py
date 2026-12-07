@@ -23,7 +23,7 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from bleak import BleakScanner
 import ollama
@@ -3985,15 +3985,39 @@ def _mqtt_pub_async(topic, msg):
         MQTT_BRIDGE_STATS["last_error"] = str(exc)
         return False
 
+def _resolve_gateway_meta():
+    dev = app_state.get("device_settings") if isinstance(app_state.get("device_settings"), dict) else {}
+    si = getattr(meshcore_instance, "self_info", None) if "meshcore_instance" in globals() and meshcore_instance else None
+    si_dict = si if isinstance(si, dict) else (vars(si) if si and hasattr(si, "__dict__") else {})
+    oid = str(
+        app_state.get("self_public_key")
+        or si_dict.get("public_key")
+        or dev.get("public_key")
+        or "madhat-gateway"
+    )
+    oname = str(
+        si_dict.get("name")
+        or dev.get("name")
+        or app_state.get("node_name")
+        or app_state.get("device_name")
+        or "MeshCore-Madhat"
+    )
+    lat = dev.get("adv_lat") or si_dict.get("adv_lat") or si_dict.get("lat") or 41.67475
+    lon = dev.get("adv_lon") or si_dict.get("adv_lon") or si_dict.get("lon") or -73.0115
+    try:
+        lat = float(lat)
+        lon = float(lon)
+    except Exception:
+        lat, lon = 41.67475, -73.0115
+    return oid, oname, lat, lon
+
 def _publish_mqtt_bridge_status():
     mb = _get_mqtt_bridge_cfg()
-    oid = str(app_state.get("self_public_key") or "madhat-gateway")
-    oname = str(app_state.get("node_name") or app_state.get("device_name") or "MeshCore-Madhat")
-    dev = app_state.get("device_settings") if isinstance(app_state.get("device_settings"), dict) else {}
+    oid, oname, lat, lon = _resolve_gateway_meta()
     payload = {
-        "status": "online" if app_state.get("connected") else "offline",
+        "status": "online" if (app_state.get("is_connected") or app_state.get("connected")) else "offline",
         "origin": oname, "origin_id": oid, "name": oname, "role": "companion",
-        "lat": dev.get("adv_lat") or 0, "lon": dev.get("adv_lon") or 0,
+        "lat": lat, "lon": lon,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
     return _mqtt_pub_async(f"{mb['topic_prefix']}/{oid}/status", payload)
@@ -4005,8 +4029,7 @@ def _forward_packet_to_livemap(payload):
         raw_hex = payload.get("raw_hex") or payload.get("raw") or payload.get("packet")
         if not isinstance(raw_hex, str) or len(raw_hex.strip()) < 6:
             return
-        oid = str(app_state.get("self_public_key") or "madhat-gateway")
-        oname = str(app_state.get("node_name") or app_state.get("device_name") or "MeshCore-Madhat")
+        oid, oname, _, _ = _resolve_gateway_meta()
         pkt = {
             "raw": (raw_hex.replace(" ", "").strip().upper()[4:] if ("raw_hex" in payload and len(raw_hex.replace(" ", "").strip()) > 8) else raw_hex.replace(" ", "").strip().upper()),
             "SNR": payload.get("snr") or payload.get("SNR") or 0,
@@ -5553,6 +5576,18 @@ body[data-theme="tron"] #map-view .map-search-overlay:not(.open) #map-node-list{
 .mc-overlay input:not([type="checkbox"]),.mc-overlay select{width:100%;min-height:36px;padding:7px 11px;border-radius:6px;border:1px solid #2b3545;background:#0b1017;color:#e6edf3;font-size:13px;margin:0}
 .mc-overlay input[type="checkbox"]{width:16px;height:16px;min-height:0;margin:0;accent-color:#38bdf8}
 .mc-admin{display:flex;flex-direction:column;height:100%;width:100%;overflow:hidden}
+@keyframes mcAdminSlide{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+.mc-admin-notice{padding:8px 14px;font-size:12.5px;border-bottom:1px solid #263244;background:#111926;color:#d6e4ff;display:flex;flex-direction:column;gap:6px;transition:background .2s,color .2s}
+.mc-admin-notice[hidden]{display:none}
+.mc-admin-notice.is-busy{background:#102238;color:#7cc4ff;border-bottom-color:#1f4b7a}
+.mc-admin-notice.is-ok{background:#0f291e;color:#5ce19e;border-bottom-color:#1f6f4a}
+.mc-admin-notice.is-err{background:#2d1216;color:#ff8589;border-bottom-color:#7a262c}
+.mc-admin-notice-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mc-admin-notice-close{background:transparent;border:0;color:inherit;opacity:.75;cursor:pointer;padding:0 4px;font-size:14px;width:auto}
+.mc-admin-prog{height:3px;width:100%;background:rgba(255,255,255,.1);border-radius:999px;overflow:hidden}
+.mc-admin-prog-bar{height:100%;width:38%;background:#38bdf8;border-radius:999px;animation:mcAdminSlide 1.1s infinite ease-in-out}
+.mc-admin-notice.is-ok .mc-admin-prog-bar{width:100%;background:#34d399;animation:none}
+.mc-admin-notice.is-err .mc-admin-prog-bar{width:100%;background:#f87171;animation:none}
 .mc-admin-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:#141b26;border-bottom:1px solid #232d3d}
 .mc-admin-title{display:flex;align-items:center;gap:12px}.mc-admin-title h3{margin:0;font-size:16px;font-weight:600}.mc-admin-title small{display:block;color:#8b9bb4;font-size:12px}
 .mc-login-stage{flex:1;display:grid;place-items:center;padding:20px;overflow-y:auto}
@@ -6026,6 +6061,65 @@ const MAP_STYLES={standard:['/tiles/osm/{z}/{x}/{y}.png',{maxZoom:19,attribution
 let mapTileLayer=null;
 function applyMapStyle(){let select=document.getElementById('map-style-select');if(!select||!dashboardMap)return;let key=MAP_STYLES[select.value]?select.value:'standard';try{localStorage.setItem('meshcore-map-style',key)}catch(e){}if(mapTileLayer)dashboardMap.removeLayer(mapTileLayer);mapTileLayer=L.tileLayer(MAP_STYLES[key][0],MAP_STYLES[key][1]).addTo(dashboardMap);mapTileLayer.bringToBack()}
 function initMapStyle(){let select=document.getElementById('map-style-select');if(!select)return;try{let saved=localStorage.getItem('meshcore-map-style');if(MAP_STYLES[saved])select.value=saved}catch(e){}}
+
+let locationPickerMap=null,locationPickerMarker=null;
+function setLocationInputsFromLatLng(lat,lng,pan=false){
+  let latEl=document.getElementById('advert-lat'),lonEl=document.getElementById('advert-lon'),hint=document.getElementById('location-picker-hint');
+  let fLat=Number(Number(lat).toFixed(6)),fLon=Number(Number(lng).toFixed(6));
+  if(latEl)latEl.value=fLat;
+  if(lonEl)lonEl.value=fLon;
+  if(locationPickerMap&&window.L){
+    if(!locationPickerMarker){
+      locationPickerMarker=L.marker([fLat,fLon],{draggable:true}).addTo(locationPickerMap);
+      locationPickerMarker.on('dragend',()=>{let p=locationPickerMarker.getLatLng();setLocationInputsFromLatLng(p.lat,p.lng,false);});
+    }else{
+      locationPickerMarker.setLatLng([fLat,fLon]);
+    }
+    if(pan)locationPickerMap.setView([fLat,fLon],Math.max(locationPickerMap.getZoom(),13));
+  }
+  if(hint)hint.textContent='Selected pin: '+fLat+', '+fLon+' — click Save device settings to write to radio.';
+}
+function initLocationPickerMap(){
+  let el=document.getElementById('location-picker-map');
+  if(!el||!window.L)return;
+  let latVal=parseFloat(document.getElementById('advert-lat')?.value);
+  let lonVal=parseFloat(document.getElementById('advert-lon')?.value);
+  let hasCoords=Number.isFinite(latVal)&&Number.isFinite(lonVal)&&(latVal!==0||lonVal!==0);
+  let startLat=hasCoords?latVal:41.67475,startLon=hasCoords?lonVal:-73.0115,startZoom=hasCoords?13:10;
+  if(!locationPickerMap){
+    locationPickerMap=L.map(el,{zoomControl:true}).setView([startLat,startLon],startZoom);
+    L.tileLayer('/tiles/osm/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(locationPickerMap);
+    locationPickerMap.on('click',e=>setLocationInputsFromLatLng(e.latlng.lat,e.latlng.lng,false));
+    if(hasCoords)setLocationInputsFromLatLng(startLat,startLon,false);
+  }
+  setTimeout(()=>{if(locationPickerMap)locationPickerMap.invalidateSize();},120);
+}
+function syncLocationPickerFromInputs(pan=true){
+  initLocationPickerMap();
+  let latVal=parseFloat(document.getElementById('advert-lat')?.value);
+  let lonVal=parseFloat(document.getElementById('advert-lon')?.value);
+  if(Number.isFinite(latVal)&&Number.isFinite(lonVal)&&(latVal!==0||lonVal!==0)){
+    setLocationInputsFromLatLng(latVal,lonVal,pan);
+  }
+}
+function dropLocationPinAtCenter(){
+  initLocationPickerMap();
+  if(!locationPickerMap)return;
+  let c=locationPickerMap.getCenter();
+  setLocationInputsFromLatLng(c.lat,c.lng,false);
+}
+function useBrowserLocationPin(){
+  initLocationPickerMap();
+  let hint=document.getElementById('location-picker-hint');
+  if(!navigator.geolocation){if(hint)hint.textContent='Browser geolocation is not available.';return;}
+  if(hint)hint.textContent='Requesting browser location...';
+  navigator.geolocation.getCurrentPosition(
+    pos=>setLocationInputsFromLatLng(pos.coords.latitude,pos.coords.longitude,true),
+    err=>{if(hint)hint.textContent='Location unavailable: '+err.message;},
+    {enableHighAccuracy:true,timeout:8000}
+  );
+}
+
 function openMap(){initMapStyle();if(!window.L){document.getElementById('map-message').textContent='Map library unavailable. Check your internet connection and reload.';return}if(!dashboardMap){dashboardMap=L.map('map-canvas',{zoomControl:false}).setView([20,0],2);L.control.zoom({position:'topright'}).addTo(dashboardMap);mapMarkers=L.layerGroup().addTo(dashboardMap);applyMapStyle()}setTimeout(()=>dashboardMap.invalidateSize(),80);renderMapMarkers()}
 function openLiveTrace(){if(!window.L)return;if(!liveTraceMap){liveTraceMap=L.map('live-trace-canvas',{zoomControl:true}).setView([20,0],2);L.tileLayer('/tiles/osm/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(liveTraceMap);liveTraceMarkers=L.layerGroup().addTo(liveTraceMap)}setTimeout(()=>liveTraceMap.invalidateSize(),80);renderLiveTraceMarkers()}
 function renderLiveTraceMarkers(){if(!liveTraceMap||!liveTraceMarkers)return;liveTraceMarkers.clearLayers();liveTraceMarkerById=new Map();let bounds=[],located=0;for(let peer of mapNodes){if(!Number.isFinite(peer.latitude)||!Number.isFinite(peer.longitude))continue;let point=[peer.latitude,peer.longitude],marker=L.marker(point,{icon:peerMarkerIcon(peer),title:peer.name}).bindPopup(peerPopupContent(peer)).addTo(liveTraceMarkers);liveTraceMarkerById.set(String(peer.id),{marker,point});bounds.push(point);located++}if(Number.isFinite(gatewayTelemetry.latitude)&&Number.isFinite(gatewayTelemetry.longitude)){let point=[gatewayTelemetry.latitude,gatewayTelemetry.longitude];L.circleMarker(point,{radius:9,color:'#0d1117',weight:2,fillColor:'#36d1dc',fillOpacity:1}).bindPopup(popupContent('This gateway','Current radio location')).addTo(liveTraceMarkers);liveTraceMarkerById.set('gateway',{marker:null,point});bounds.push(point);located++}if(bounds.length)liveTraceMap.fitBounds(bounds,{padding:[36,36],maxZoom:12});let countLabel=document.getElementById('live-trace-count');if(countLabel)countLabel.textContent=String(located)}
@@ -6251,15 +6345,34 @@ function openRepeaterManage(peer){
   let overlay=mk('div','','mc-overlay');overlay.id='mc-admin-overlay';
   let root=mk('div','','mc-admin'),unlockables=[],authed=false;
   let lock=el=>{el.disabled=true;unlockables.push(el);return el};
-  let run=async(c,silent=false)=>{
+  let notice=mk('div','','mc-admin-notice'),nRow=mk('div','','mc-admin-notice-row'),nMsg=mk('span'),nClose=btn('×',()=>{notice.hidden=true;},'mc-admin-notice-close');
+  let prog=mk('div','','mc-admin-prog'),progBar=mk('div','','mc-admin-prog-bar');
+  prog.append(progBar);nRow.append(nMsg,nClose);notice.append(nRow,prog);notice.hidden=true;
+  let noticeTimer=null;
+  const setAdminNotice=(state,msg,autoHideMs=0)=>{
+    if(noticeTimer){clearTimeout(noticeTimer);noticeTimer=null;}
+    notice.className='mc-admin-notice'+(state?' is-'+state:'');
+    nMsg.textContent=msg;
+    notice.hidden=false;
+    if(autoHideMs>0)noticeTimer=setTimeout(()=>{notice.hidden=true;},autoHideMs);
+  };
+  let run=async(c,silent=false,label='')=>{
     if(!c)return '';
+    let desc=label||c;
+    setAdminNotice('busy','⏳ Running: '+desc+'...');
     if(!silent){out.textContent+='> '+c+'\n';out.scrollTop=out.scrollHeight;}
     let d=await repeaterApi({target:id,action:'command',command:c});
     let rep=d.reply||d.error||'No reply';
+    let failed=Boolean(d.error)||d._status>=400||/^error\b|^err\b|^no reply$|^unknown/i.test(String(rep).trim());
     if(!silent){out.textContent+=rep+'\n';out.scrollTop=out.scrollHeight;}
+    if(failed){
+      setAdminNotice('err','✕ '+desc+' failed: '+rep,0);
+    }else{
+      setAdminNotice('ok','✓ '+desc+' succeeded'+(rep&&rep!=='OK'?' ('+rep+')':''),5500);
+    }
     return rep;
   };
-  let closeOverlay=()=>{overlay.remove();manageNodeId='';};
+  let closeOverlay=()=>{if(authed)repeaterApi({target:id,action:'logout'}).catch(()=>{});overlay.remove();manageNodeId='';};
   let top=mk('div','','mc-admin-top'),left=mk('div','','mc-admin-title');
   let back=btn('←',closeOverlay,'secondary');
   let hTitle=mk('h3',isRoom?'Room Login':'Repeater Login');
@@ -6278,8 +6391,9 @@ function openRepeaterManage(peer){
   remLbl.append(remCb,document.createTextNode(' Remember Password?'));
   let errTxt=mk('p');errTxt.style.color='var(--danger,#f85149)';
   let loginBtn=btn('Log In',async()=>{
-    loginBtn.disabled=true;errTxt.textContent='Logging in...';
     let val=pw.value;
+    if(!val){errTxt.textContent='Enter the admin password, or click View Status as Guest below.';pw.focus();return;}
+    loginBtn.disabled=true;errTxt.textContent='Logging in as Admin...';
     let d=await repeaterApi({target:id,action:'login',password:val});
     loginBtn.disabled=false;
     if(d.ok){
@@ -6355,7 +6469,7 @@ function openRepeaterManage(peer){
   vSet.append(mk('div','To minimize mesh traffic, use the refresh icons to request the info you need.','mc-admin-banner'));
   let cPub=mk('div','','mc-card'),hPub=mk('div','','mc-card-hdr'),bPub=mk('div','','mc-card-btns');
   let iName=lock(mk('input'));iName.value=name;
-  bPub.append(lock(btn('↻',async()=>{let r=await run('get name',true);iName.value=r.replace(/^->\s*/,'');},'secondary')),lock(btn('✓',async()=>{await run('set name '+iName.value.trim(),true);showToast('Saved','Name updated');},'secondary')));
+  bPub.append(lock(btn('↻',async()=>{let r=await run('get name',true);iName.value=r.replace(/^->\s*/,'');},'secondary')),lock(btn('✓',async()=>{await run('set name '+iName.value.trim(),true,'Update Node Name');showToast('Saved','Name updated');},'secondary')));
   hPub.append(mk('span','Public Info'),bPub);
   let f1=mk('div','','mc-field');f1.append(mk('label','Name'),iName);
   let f2=mk('div','','mc-field'),pkRow=mk('div');pkRow.style.cssText='display:flex;gap:6px;align-items:center';
@@ -6372,7 +6486,7 @@ function openRepeaterManage(peer){
     if(m){iFreq.value=m.at(1);sBw.value=m.at(2);sSf.value=m.at(3);sCr.value=m.at(4);}
   },'secondary')),lock(btn('✓',async()=>{
     if(!iFreq.value.trim())return;
-    await run(`set radio ${iFreq.value.trim()},${sBw.value},${sSf.value},${sCr.value}`,true);
+    await run(`set radio ${iFreq.value.trim()},${sBw.value},${sSf.value},${sCr.value}`,true,'Save Radio Settings');
     showToast('Radio saved','Reboot node to apply');
   },'secondary')));
   hRad.append(mk('span','Radio Settings'),bRad);
@@ -6390,21 +6504,43 @@ function openRepeaterManage(peer){
     row.onclick=()=>{if(!authed){showToast('Login required','Log in first');return;}drw.hidden=!drw.hidden;};
     cTools.append(row,drw);
   };
-  addTool('Advert','Send a flood advert',d=>{d.append(btn('Send Flood Advert',async()=>{await run('advert',true);showToast('Sent','Flood advert sent');}),btn('Zero-Hop Advert',async()=>{await run('advert.zerohop',true);showToast('Sent','Zero-hop advert sent');}));});
-  addTool('Repeat Mode','Enable or disable packet repeating',d=>{d.append(btn('Repeat ON',async()=>{await run('set repeat on',true);showToast('Updated','Repeat enabled');}),btn('Repeat OFF',async()=>{await run('set repeat off',true);showToast('Updated','Repeat disabled');}));});
-  addTool('Advert Intervals','Set auto advert intervals',d=>{let ia=mk('input');ia.placeholder='Flood hrs (3-168)';ia.style.width='140px';d.append(ia,btn('Save',async()=>{if(ia.value.trim())await run('set flood.advert.interval '+ia.value.trim(),true);showToast('Saved','Interval updated');}));});
-  addTool('Position','Set node position on the map',d=>{let la=mk('input'),lo=mk('input');la.placeholder='Latitude';lo.placeholder='Longitude';la.style.width='110px';lo.style.width='110px';d.append(la,lo,btn('Save',async()=>{if(la.value.trim())await run('set lat '+la.value.trim(),true);if(lo.value.trim())await run('set lon '+lo.value.trim(),true);showToast('Saved','Position updated');}));});
-  addTool('Sync Clock','Updates the node clock',d=>{d.append(btn('Sync Clock Now',async()=>{let r=await run('clock sync',true);showToast('Clock',r);}));});
-  addTool('Access Control','Add or remove user permissions',d=>{let pk=mk('input'),pm=mk('select');pk.placeholder='Companion pubkey';pk.style.width='180px';[['0','Guest'],['1','Read-only'],['2','Read-write'],['3','Admin']].forEach(([v,l])=>pm.add(new Option(l,v)));d.append(pk,pm,btn('Apply',async()=>{if(pk.value.trim())await run(`setperm ${pk.value.trim()} ${pm.value}`,true);showToast('ACL','Permission updated');}));});
-  addTool('Admin Password','Set remote management password',d=>{let ap=mk('input');ap.type='password';ap.placeholder='New admin password';d.append(ap,btn('Save',async()=>{if(ap.value.trim()){await run('password '+ap.value.trim(),true);ap.value='';showToast('Saved','Admin password updated');}}));});
-  addTool('Guest Password','Set room access password',d=>{let gp=mk('input');gp.placeholder='Guest password';d.append(gp,btn('Save',async()=>{await run('set guest.password '+gp.value.trim(),true);showToast('Saved','Guest password updated');}));});
-  addTool('Read Only Settings','Turn read only mode on/off',d=>{d.append(btn('Read-Only ON',async()=>{await run('set allow.read.only on',true);showToast('Saved','Read-only enabled');}),btn('Read-Only OFF',async()=>{await run('set allow.read.only off',true);showToast('Saved','Read-only disabled');}));});
+  addTool('Advert','Send a flood advert',d=>{d.append(btn('Send Flood Advert',async()=>{await run('advert',true,'Send Flood Advert');showToast('Sent','Flood advert sent');}),btn('Zero-Hop Advert',async()=>{await run('advert.zerohop',true,'Zero-Hop Advert');showToast('Sent','Zero-hop advert sent');}));});
+  addTool('Repeat Mode','Enable or disable packet repeating',d=>{d.append(btn('Repeat ON',async()=>{await run('set repeat on',true,'Enable Repeat Mode');showToast('Updated','Repeat enabled');}),btn('Repeat OFF',async()=>{await run('set repeat off',true,'Disable Repeat Mode');showToast('Updated','Repeat disabled');}));});
+  addTool('Advert Intervals','Set auto advert intervals',d=>{let ia=mk('input');ia.placeholder='Flood hrs (3-168)';ia.style.width='140px';d.append(ia,btn('Save',async()=>{if(ia.value.trim())await run('set flood.advert.interval '+ia.value.trim(),true,'Update Advert Interval');showToast('Saved','Interval updated');}));});
+  addTool('Position','Set node position on the map',d=>{let la=mk('input'),lo=mk('input');la.placeholder='Latitude';lo.placeholder='Longitude';la.style.width='110px';lo.style.width='110px';d.append(la,lo,btn('Save',async()=>{if(la.value.trim())await run('set lat '+la.value.trim(),true,'Set Latitude');if(lo.value.trim())await run('set lon '+lo.value.trim(),true,'Set Longitude');showToast('Saved','Position updated');}));});
+  addTool('Sync Clock','Updates the node clock',d=>{d.append(btn('Sync Clock Now',async()=>{let r=await run('clock sync',true,'Sync Clock');showToast('Clock',r);}));});
+  addTool('Access Control','View, add, or remove user permissions',d=>{
+    d.style.flexDirection='column';d.style.alignItems='stretch';
+    let addRow=mk('div');addRow.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';
+    let pk=mk('input'),pm=mk('select');pk.placeholder='Companion pubkey';pk.style.flex='1';pk.style.minWidth='170px';
+    [['0','Guest'],['1','Read-only'],['2','Read-write'],['3','Admin']].forEach(([v,l])=>pm.add(new Option(l,v)));
+    let aclList=mk('pre','','mc-cli-out');aclList.style.cssText='min-height:64px;max-height:180px;margin:6px 0 0;font-size:12px';
+    aclList.textContent='Click "Load Added Users" to fetch the current ACL from this node.';
+    const refreshAcl=async()=>{
+      aclList.textContent='Fetching ACL from node...';
+      let r=await run('get acl',true,'Load Access Control List');
+      let clean=String(r||'').replace(/^->\s*/,'').trim();
+      aclList.textContent=clean||'No ACL entries returned.';
+    };
+    let applyBtn=btn('Apply',async()=>{
+      if(!pk.value.trim())return;
+      await run(`setperm ${pk.value.trim()} ${pm.value}`,true,'Update Access Control');
+      pk.value='';
+      await refreshAcl();
+    });
+    let loadBtn=btn('↻ Load Added Users',refreshAcl,'secondary');
+    addRow.append(pk,pm,applyBtn,loadBtn);
+    d.append(addRow,aclList);
+  });
+  addTool('Admin Password','Set remote management password',d=>{let ap=mk('input');ap.type='password';ap.placeholder='New admin password';d.append(ap,btn('Save',async()=>{if(ap.value.trim()){await run('password '+ap.value.trim(),true,'Update Admin Password');ap.value='';showToast('Saved','Admin password updated');}}));});
+  addTool('Guest Password','Set room access password',d=>{let gp=mk('input');gp.placeholder='Guest password';d.append(gp,btn('Save',async()=>{await run('set guest.password '+gp.value.trim(),true,'Update Guest Password');showToast('Saved','Guest password updated');}));});
+  addTool('Read Only Settings','Turn read only mode on/off',d=>{d.append(btn('Read-Only ON',async()=>{await run('set allow.read.only on',true,'Enable Read-Only Mode');showToast('Saved','Read-only enabled');}),btn('Read-Only OFF',async()=>{await run('set allow.read.only off',true,'Disable Read-Only Mode');showToast('Saved','Read-only disabled');}));});
   vSet.append(cPub,cRad,cTools);
   let nav=mk('div','','mc-admin-nav');
   let nSt=btn('ⓘ Status',()=>sw('st')),nCl=btn('>_ Command Line',()=>sw('cl'),'active'),nSe=btn('⚙ Settings',()=>sw('se'));
   const sw=k=>{vStatus.hidden=k!=='st';vCli.hidden=k!=='cl';vSet.hidden=k!=='se';[nSt,nCl,nSe].forEach(b=>b.classList.remove('active'));(k==='st'?nSt:k==='cl'?nCl:nSe).classList.add('active');};
   nav.append(nSt,nCl,nSe);
-  nav.hidden=true;vCli.hidden=true;root.append(top,loginStage,vStatus,vCli,vSet,nav);overlay.append(root);document.body.append(overlay);pw.focus();
+  nav.hidden=true;vCli.hidden=true;root.append(top,notice,loginStage,vStatus,vCli,vSet,nav);overlay.append(root);document.body.append(overlay);pw.focus();
 }
 function selectNode(id){selectConversation('node',id)}
 function selectChannel(id){selectConversation('channel',id)}
@@ -6555,7 +6691,7 @@ async function addDiscoveredAsContact(node,nodeType,btn){
     if(!r.ok)throw new Error(d.error||"Could not add contact");
     if(status){status.dataset.state="success";status.textContent="Added "+name+" to contacts!"}
     if(typeof loadPeers==="function")await loadPeers();
-    await refreshDiscoveredNodes();initMovableDeviceCards();
+    await refreshDiscoveredNodes();initMovableDeviceCards();setTimeout(initLocationPickerMap,150);
     selectDiscoveredNode(node,true);
   }catch(e){
     if(status){status.dataset.state="error";status.textContent=e.message}
@@ -6563,7 +6699,7 @@ async function addDiscoveredAsContact(node,nodeType,btn){
   }
 }
 
-async function loadMqttBridge(){let st=document.getElementById("mqtt-bridge-status");try{let r=await fetch("/api/mqtt-bridge"),d=await r.json();if(!r.ok)throw new Error(d.error||"Failed to load");document.getElementById("mqtt-bridge-enabled").checked=Boolean(d.enabled);document.getElementById("mqtt-bridge-host").value=d.host||"127.0.0.1";document.getElementById("mqtt-bridge-port").value=d.port||1883;document.getElementById("mqtt-bridge-topic").value=d.topic_prefix||"meshcore/BDL";document.getElementById("mqtt-bridge-user").value=d.username||"";document.getElementById("mqtt-bridge-pass").value=d.password||"";if(st){st.dataset.state="success";st.textContent=(d.enabled?"Bridge active":"Bridge disabled")+" · Forwarded: "+(d.forwarded||0)+(d.last_publish?" · Last: "+d.last_publish:"");}}catch(e){if(st){st.dataset.state="error";st.textContent=e.message;}}}async function saveMqttBridge(){let st=document.getElementById("mqtt-bridge-status");try{let body={enabled:document.getElementById("mqtt-bridge-enabled").checked,host:document.getElementById("mqtt-bridge-host").value.trim(),port:Number(document.getElementById("mqtt-bridge-port").value)||1883,topic_prefix:document.getElementById("mqtt-bridge-topic").value.trim()||"meshcore/BDL",username:document.getElementById("mqtt-bridge-user").value.trim(),password:document.getElementById("mqtt-bridge-pass").value};let r=await fetch("/api/mqtt-bridge",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),d=await r.json();if(!r.ok)throw new Error(d.error||"Save failed");await loadMqttBridge();if(st){st.dataset.state="success";st.textContent="MQTT bridge settings saved.";}}catch(e){if(st){st.dataset.state="error";st.textContent=e.message;}}}async function testMqttBridge(){let st=document.getElementById("mqtt-bridge-status");try{let r=await fetch("/api/mqtt-bridge/test",{method:"POST"}),d=await r.json();if(!r.ok)throw new Error(d.error||"Publish failed");await loadMqttBridge();if(st){st.dataset.state="success";st.textContent="Published node status beacon to MQTT broker.";}}catch(e){if(st){st.dataset.state="error";st.textContent=e.message;}}}async function loadDeviceSettings(){loadMqttBridge();deviceSettingsLoaded=false;loadedDeviceSettings=null;let statusMessage=document.getElementById('device-settings-status');statusMessage.dataset.state='';statusMessage.textContent='Loading settings from device...';try{let response=await fetch('/api/device-settings'),data=await response.json();if(!response.ok)throw new Error(data.error||'Device settings could not be loaded');loadedDeviceSettings=data;document.getElementById('device-name').value=data.name||'';document.getElementById('advert-lat').value=data.adv_lat??'';document.getElementById('advert-lon').value=data.adv_lon??'';document.getElementById('rx-delay').value=data.rx_delay??'';document.getElementById('airtime-factor').value=data.airtime_factor??'';document.getElementById('telemetry-mode-base').value=data.telemetry_mode_base??0;document.getElementById('telemetry-mode-loc').value=data.telemetry_mode_loc??0;document.getElementById('telemetry-mode-env').value=data.telemetry_mode_env??0;document.getElementById('advert-location-policy').value=data.adv_loc_policy??0;document.getElementById('manual-add-contacts').checked=Boolean(data.manual_add_contacts);document.getElementById('multi-acks').checked=Boolean(data.multi_acks);document.getElementById('custom-radio-frequency').value=data.radio_freq??'';document.getElementById('custom-radio-bandwidth').value=data.radio_bw??'';document.getElementById('custom-radio-spreading-factor').value=data.radio_sf??'';document.getElementById('custom-radio-coding-rate').value=data.radio_cr??'';let matchingProfile=Object.entries(commonRadioProfiles).find(([,profile])=>Number(profile.radio_bw)===Number(data.radio_bw)&&Number(profile.radio_sf)===Number(data.radio_sf)&&Number(profile.radio_cr)===Number(data.radio_cr));document.getElementById('radio-profile').value=matchingProfile?.[0]||'custom';setCustomRadioMode();let maximum=Number(data.max_tx_power??30);populatePowerOptions(maximum,data.tx_power);document.getElementById('tx-power-limit').textContent='Device maximum: '+maximum+' dBm';deviceSettingsLoaded=true;refreshDiscoveredNodes();statusMessage.textContent='Settings loaded from device.';statusMessage.dataset.state='success'}catch(error){statusMessage.textContent=error.message;statusMessage.dataset.state='error'}}
+async function loadMqttBridge(){let st=document.getElementById("mqtt-bridge-status");try{let r=await fetch("/api/mqtt-bridge"),d=await r.json();if(!r.ok)throw new Error(d.error||"Failed to load");document.getElementById("mqtt-bridge-enabled").checked=Boolean(d.enabled);document.getElementById("mqtt-bridge-host").value=d.host||"127.0.0.1";document.getElementById("mqtt-bridge-port").value=d.port||1883;document.getElementById("mqtt-bridge-topic").value=d.topic_prefix||"meshcore/BDL";document.getElementById("mqtt-bridge-user").value=d.username||"";document.getElementById("mqtt-bridge-pass").value=d.password||"";if(st){st.dataset.state="success";st.textContent=(d.enabled?"Bridge active":"Bridge disabled")+" · Forwarded: "+(d.forwarded||0)+(d.last_publish?" · Last: "+d.last_publish:"");}}catch(e){if(st){st.dataset.state="error";st.textContent=e.message;}}}async function saveMqttBridge(){let st=document.getElementById("mqtt-bridge-status");try{let body={enabled:document.getElementById("mqtt-bridge-enabled").checked,host:document.getElementById("mqtt-bridge-host").value.trim(),port:Number(document.getElementById("mqtt-bridge-port").value)||1883,topic_prefix:document.getElementById("mqtt-bridge-topic").value.trim()||"meshcore/BDL",username:document.getElementById("mqtt-bridge-user").value.trim(),password:document.getElementById("mqtt-bridge-pass").value};let r=await fetch("/api/mqtt-bridge",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),d=await r.json();if(!r.ok)throw new Error(d.error||"Save failed");await loadMqttBridge();if(st){st.dataset.state="success";st.textContent="MQTT bridge settings saved.";}}catch(e){if(st){st.dataset.state="error";st.textContent=e.message;}}}async function testMqttBridge(){let st=document.getElementById("mqtt-bridge-status");try{let r=await fetch("/api/mqtt-bridge/test",{method:"POST"}),d=await r.json();if(!r.ok)throw new Error(d.error||"Publish failed");await loadMqttBridge();if(st){st.dataset.state="success";st.textContent="Published node status beacon to MQTT broker.";}}catch(e){if(st){st.dataset.state="error";st.textContent=e.message;}}}async function loadDeviceSettings(){loadMqttBridge();deviceSettingsLoaded=false;loadedDeviceSettings=null;let statusMessage=document.getElementById('device-settings-status');statusMessage.dataset.state='';statusMessage.textContent='Loading settings from device...';try{let response=await fetch('/api/device-settings'),data=await response.json();if(!response.ok)throw new Error(data.error||'Device settings could not be loaded');loadedDeviceSettings=data;document.getElementById('device-name').value=data.name||'';document.getElementById('advert-lat').value=data.adv_lat??'';document.getElementById('advert-lon').value=data.adv_lon??'';document.getElementById('rx-delay').value=data.rx_delay??'';document.getElementById('airtime-factor').value=data.airtime_factor??'';document.getElementById('telemetry-mode-base').value=data.telemetry_mode_base??0;document.getElementById('telemetry-mode-loc').value=data.telemetry_mode_loc??0;document.getElementById('telemetry-mode-env').value=data.telemetry_mode_env??0;document.getElementById('advert-location-policy').value=data.adv_loc_policy??0;document.getElementById('manual-add-contacts').checked=Boolean(data.manual_add_contacts);document.getElementById('multi-acks').checked=Boolean(data.multi_acks);document.getElementById('custom-radio-frequency').value=data.radio_freq??'';document.getElementById('custom-radio-bandwidth').value=data.radio_bw??'';document.getElementById('custom-radio-spreading-factor').value=data.radio_sf??'';document.getElementById('custom-radio-coding-rate').value=data.radio_cr??'';let matchingProfile=Object.entries(commonRadioProfiles).find(([,profile])=>Number(profile.radio_bw)===Number(data.radio_bw)&&Number(profile.radio_sf)===Number(data.radio_sf)&&Number(profile.radio_cr)===Number(data.radio_cr));document.getElementById('radio-profile').value=matchingProfile?.[0]||'custom';setCustomRadioMode();let maximum=Number(data.max_tx_power??30);populatePowerOptions(maximum,data.tx_power);document.getElementById('tx-power-limit').textContent='Device maximum: '+maximum+' dBm';deviceSettingsLoaded=true;syncLocationPickerFromInputs(true);refreshDiscoveredNodes();statusMessage.textContent='Settings loaded from device.';statusMessage.dataset.state='success'}catch(error){statusMessage.textContent=error.message;statusMessage.dataset.state='error'}}
 async function saveDeviceSettings(event){event.preventDefault();let statusMessage=document.getElementById('device-settings-status'),form=new FormData(event.currentTarget);if(!loadedDeviceSettings){statusMessage.textContent='Load settings from the connected device first.';statusMessage.dataset.state='error';return}let profile=form.get('radio_profile'),values={name:String(form.get('name')||'').trim(),adv_lat:Number(form.get('adv_lat')),adv_lon:Number(form.get('adv_lon')),rx_delay:Number(form.get('rx_delay')),airtime_factor:Number(form.get('airtime_factor')),telemetry_mode_base:Number(form.get('telemetry_mode_base')),telemetry_mode_loc:Number(form.get('telemetry_mode_loc')),telemetry_mode_env:Number(form.get('telemetry_mode_env')),adv_loc_policy:Number(form.get('adv_loc_policy')),manual_add_contacts:form.get('manual_add_contacts')==='on',multi_acks:form.get('multi_acks')==='on'},radio=profile==='custom'?{radio_freq:Number(form.get('radio_freq')),radio_bw:Number(form.get('radio_bw')),radio_sf:Number(form.get('radio_sf')),radio_cr:Number(form.get('radio_cr'))}:{radio_freq:Number(loadedDeviceSettings.radio_freq),...commonRadioProfiles[profile]};Object.assign(values,radio);let powerMode=form.get('tx_power_mode');values.tx_power=Number(powerMode==='custom'?form.get('custom_tx_power'):powerMode);statusMessage.dataset.state='';statusMessage.textContent='Saving settings to device...';try{let response=await fetch('/api/device-settings',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({values})}),data=await response.json();if(!response.ok)throw new Error(data.error||'Settings could not be saved');deviceSettingsLoaded=false;await loadDeviceSettings();statusMessage.textContent='Device settings saved.';statusMessage.dataset.state='success'}catch(error){statusMessage.textContent=error.message;statusMessage.dataset.state='error'}}
 let connectInFlight=false;
 async function connect(){if(connectInFlight)return;if(connection_type.value==='bluetooth'&&!ble_mac.value){alert('Please select a Bluetooth device first');return}if(connection_type.value==='bluetooth'){document.getElementById('ble-pin-modal').style.display='flex';document.getElementById('ble-pin-input').value='';document.getElementById('ble-pin-input').focus();return}await performConnect('')}
@@ -6772,7 +6908,7 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 <form id="device-settings-form" onsubmit="saveDeviceSettings(event)">
 <section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">NODE</span><h2>Node settings</h2></div></div><div class="device-settings-grid"><label><span>Node name</span><input id="device-name" name="name" maxlength="32" required></label><label><span>Radio preset</span><select id="radio-preset" onchange="applyRadioPreset()"><option value="custom">Custom settings</option></select></label><label><span>Frequency (MHz)</span><input id="custom-radio-frequency" name="radio_freq" type="number" min="150" max="2500" step="0.001" required></label><label><span>Bandwidth</span><select id="custom-radio-bandwidth" name="radio_bw"><option value="7.8">7.8 kHz</option><option value="10.4">10.4 kHz</option><option value="15.6">15.6 kHz</option><option value="20.8">20.8 kHz</option><option value="31.25">31.25 kHz</option><option value="41.7">41.7 kHz</option><option value="62.5">62.5 kHz</option><option value="125">125 kHz</option><option value="250">250 kHz</option><option value="500">500 kHz</option></select></label><label><span>Spreading factor</span><select id="custom-radio-spreading-factor" name="radio_sf"><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select></label><label><span>Coding rate</span><select id="custom-radio-coding-rate" name="radio_cr"><option value="5">4/5</option><option value="6">4/6</option><option value="7">4/7</option><option value="8">4/8</option></select></label><label><span>TX power (dBm)</span><input id="custom-tx-power" name="tx_power" type="number" min="-9" max="30" step="1" required></label><label class="device-toggle-row" id="client-repeat-row"><span><strong>Client repeat</strong><small>Allow this client to repeat packets</small></span><input id="client-repeat" name="repeat" type="checkbox"></label><label><span>Path hash mode</span><select id="path-hash-mode" name="path_hash_mode"><option value="0">1 byte per hop</option><option value="1">2 bytes per hop</option><option value="2">3 bytes per hop</option></select></label><label><span>RX delay</span><input id="rx-delay" name="rx_delay" type="number" min="0" max="4294967295" step="1"></label><label><span>Airtime factor</span><input id="airtime-factor" name="airtime_factor" type="number" min="0" max="4294967295" step="1"></label></div><p id="tx-power-limit" class="settings-description">Power range depends on connected hardware.</p></section>
 <section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">REGIONS</span><h2>Region management</h2></div></div><div class="device-settings-grid"><label><span>Default region</span><select id="default-region" onchange="saveDefaultRegion()"><option value="">None</option></select></label><label><span>Add region</span><input id="new-region-name" maxlength="30" pattern="[a-z0-9-]{1,30}" placeholder="region-name"></label></div><div class="device-action-grid"><button type="button" class="secondary" onclick="addLocalRegion()">Add region</button><button type="button" class="secondary" disabled title="This companion library does not expose anonymous repeater region queries">Fetch from repeaters</button></div><div id="local-region-list" class="local-region-list"></div><p id="region-status" class="settings-status" aria-live="polite"></p><p class="settings-description">Regions are stored locally in this browser. Fetching region lists from repeaters requires a companion query API that is not exposed by the current Python client.</p></section>
-<section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">LOCATION</span><h2>Location settings</h2></div></div><div class="device-settings-grid"><label><span>Latitude</span><input id="advert-lat" name="adv_lat" type="number" min="-90" max="90" step="0.000001"></label><label><span>Longitude</span><input id="advert-lon" name="adv_lon" type="number" min="-180" max="180" step="0.000001"></label><label><span>GPS update interval (seconds)</span><input id="gps-interval" name="gps_interval" type="number" min="60" max="86399" step="1"></label><label class="device-toggle-row"><span><strong>GPS enabled</strong><small>Enable device GPS updates when supported</small></span><input id="gps-enabled" name="gps_enabled" type="checkbox"></label></div></section>
+<section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">LOCATION</span><h2>Location settings</h2></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary" onclick="dropLocationPinAtCenter()">Drop pin at center</button><button type="button" class="secondary" onclick="useBrowserLocationPin()">Use my location</button><button type="button" class="secondary" onclick="syncLocationPickerFromInputs(true)">Center on pin</button></div></div><div class="device-settings-grid"><label><span>Latitude</span><input id="advert-lat" name="adv_lat" type="number" min="-90" max="90" step="0.000001" oninput="syncLocationPickerFromInputs(false)"></label><label><span>Longitude</span><input id="advert-lon" name="adv_lon" type="number" min="-180" max="180" step="0.000001" oninput="syncLocationPickerFromInputs(false)"></label><label><span>GPS update interval (seconds)</span><input id="gps-interval" name="gps_interval" type="number" min="60" max="86399" step="1"></label><label class="device-toggle-row"><span><strong>GPS enabled</strong><small>Enable device GPS updates when supported</small></span><input id="gps-enabled" name="gps_enabled" type="checkbox"></label></div><div style="padding:0 16px 14px"><div id="location-picker-map" style="height:260px;width:100%;border-radius:12px;border:1px solid #2b3545;overflow:hidden;background:#0d131d"></div><p id="location-picker-hint" class="settings-description" style="margin-top:8px">Tap anywhere on the map or drag the pin to set your node coordinates, then click Save device settings.</p></div></section>
 <section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">CONTACTS</span><h2>Contact settings</h2></div></div><div class="device-settings-grid"><label class="device-toggle-row"><span><strong>Auto-add users</strong><small>Accept new chat contacts automatically</small></span><input id="auto-add-users" type="checkbox"></label><label class="device-toggle-row"><span><strong>Auto-add repeaters</strong><small>Accept repeater contacts automatically</small></span><input id="auto-add-repeaters" type="checkbox"></label><label class="device-toggle-row"><span><strong>Auto-add room servers</strong><small>Accept room server contacts automatically</small></span><input id="auto-add-rooms" type="checkbox"></label><label class="device-toggle-row"><span><strong>Auto-add sensors</strong><small>Accept sensor contacts automatically</small></span><input id="auto-add-sensors" type="checkbox"></label><label class="device-toggle-row"><span><strong>Overwrite oldest when full</strong><small>Replace oldest non-favorite contact when contact storage is full</small></span><input id="auto-add-overwrite" type="checkbox"></label></div></section>
 <section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">PRIVACY</span><h2>Telemetry and privacy</h2></div></div><div class="device-settings-grid"><label class="device-toggle-row"><span><strong>Advertise location</strong><small>Include device location in advertisements</small></span><input id="advert-location-policy" type="checkbox"></label><label class="device-toggle-row"><span><strong>Multi-ACK</strong><small>Send multiple acknowledgements for delivery reliability</small></span><input id="multi-acks" type="checkbox"></label><label><span>Base telemetry</span><select id="telemetry-mode-base"><option value="0">Deny all</option><option value="1">Allow by contact flags</option><option value="2">Allow all</option></select></label><label><span>Location telemetry</span><select id="telemetry-mode-loc"><option value="0">Deny all</option><option value="1">Allow by contact flags</option><option value="2">Allow all</option></select></label><label><span>Environment telemetry</span><select id="telemetry-mode-env"><option value="0">Deny all</option><option value="1">Allow by contact flags</option><option value="2">Allow all</option></select></label><label><span>Manual contact approval</span><input id="manual-add-contacts" type="checkbox"></label></div></section>
 <div class="settings-actions"><button type="submit">Save device settings</button><button class="secondary" type="button" onclick="loadDeviceSettings()">Refresh from device</button><p id="device-settings-status" class="settings-status" aria-live="polite"></p></div>
@@ -6800,7 +6936,7 @@ function initializeRadioPresets(){let select=document.getElementById('radio-pres
 function applyRadioPreset(){let select=document.getElementById('radio-preset'),preset=referenceRadioPresets[Number(select.value)];if(!preset)return;document.getElementById('custom-radio-frequency').value=preset[1];document.getElementById('custom-radio-bandwidth').value=String(preset[2]);document.getElementById('custom-radio-spreading-factor').value=String(preset[3]);document.getElementById('custom-radio-coding-rate').value=String(preset[4]);document.getElementById('custom-tx-power').value=preset[5];let repeat=document.getElementById('client-repeat');if(preset[0].startsWith('Off-Grid')&&!repeat.disabled)repeat.checked=true}
 function setIdentityRows(data){let list=document.getElementById('device-identity-details'),info=data.device_info||{},battery=data.battery_info||{};list.replaceChildren();let rows=[['Device ID',info.device_id||info.deviceId||data.public_key||'Unavailable'],['Battery',battery.level!=null?String(battery.level)+' mV':'Unavailable'],['Hardware',info.model||info.hw_model||info.board||info.manufacturer||'Unavailable'],['Firmware',info.ver||info.fw_ver||info.firmware||info.fw_build||'Unavailable'],['Public key',data.public_key||'Unavailable'],['Contacts',String(mapNodes.length)],['Channels',String(meshChannels.length)]];for(let [label,value] of rows){let term=document.createElement('dt'),detail=document.createElement('dd');term.textContent=label;detail.textContent=String(value);if(label==='Public key'&&value!=='Unavailable'){detail.title='Click to copy';detail.tabIndex=0;detail.onclick=()=>navigator.clipboard?.writeText(String(value));detail.onkeydown=event=>{if(event.key==='Enter')detail.click()}}list.append(term,detail)}}
 function toggleDeviceIdentity(){let details=document.getElementById('device-identity-details'),button=document.getElementById('identity-toggle');details.hidden=!details.hidden;if(button){button.setAttribute('aria-expanded',String(!details.hidden));document.getElementById('identity-expand-icon').textContent=details.hidden?'+':'−'}}
-async function loadDeviceSettings(){deviceSettingsLoaded=false;loadedDeviceSettings=null;let message=document.getElementById('device-settings-status');message.dataset.state='';message.textContent='Loading settings from device...';try{let response=await fetch('/api/device-settings'),data=await response.json();if(!response.ok)throw new Error(data.error||'Device settings could not be loaded');loadedDeviceSettings=data;document.getElementById('device-identity-name').textContent=data.name||'Unnamed device';document.getElementById('device-identity-status').textContent='CONNECTED';document.getElementById('device-identity-status').className='header-status connected';setIdentityRows(data);document.getElementById('device-name').value=data.name||'';document.getElementById('custom-radio-frequency').value=data.radio_freq??'';document.getElementById('custom-radio-bandwidth').value=String(data.radio_bw??125);document.getElementById('custom-radio-spreading-factor').value=String(data.radio_sf??7);document.getElementById('custom-radio-coding-rate').value=String(data.radio_cr??5);document.getElementById('custom-tx-power').value=data.tx_power??20;document.getElementById('rx-delay').value=data.rx_delay??0;document.getElementById('airtime-factor').value=data.airtime_factor??0;document.getElementById('advert-lat').value=data.adv_lat??'';document.getElementById('advert-lon').value=data.adv_lon??'';document.getElementById('gps-interval').value=data.custom_vars?.gps_interval??'';document.getElementById('gps-enabled').checked=data.custom_vars?.gps==='1';document.getElementById('path-hash-mode').value=String(Math.max(0,Number(data.path_hash_mode??0)));document.getElementById('manual-add-contacts').checked=Boolean(data.manual_add_contacts);document.getElementById('multi-acks').checked=Number(data.multi_acks)===1;document.getElementById('advert-location-policy').checked=Number(data.adv_loc_policy)!==0;document.getElementById('telemetry-mode-base').value=String(data.telemetry_mode_base??0);document.getElementById('telemetry-mode-loc').value=String(data.telemetry_mode_loc??0);document.getElementById('telemetry-mode-env').value=String(data.telemetry_mode_env??0);let flags=Number(data.auto_add_config?.config??0);document.getElementById('auto-add-overwrite').checked=Boolean(flags&1);document.getElementById('auto-add-users').checked=Boolean(flags&2);document.getElementById('auto-add-repeaters').checked=Boolean(flags&4);document.getElementById('auto-add-rooms').checked=Boolean(flags&8);document.getElementById('auto-add-sensors').checked=Boolean(flags&16);let repeat=document.getElementById('client-repeat'),repeatValue=data.device_info?.repeat;repeat.disabled=repeatValue===undefined||repeatValue===null;repeat.checked=Boolean(repeatValue);document.getElementById('client-repeat-row').hidden=repeat.disabled;document.getElementById('tx-power-limit').textContent='Device maximum: '+String(data.max_tx_power??30)+' dBm. Check your local radio regulations before applying a preset.';initializeRadioPresets();let presetIndex=referenceRadioPresets.findIndex(p=>Number(p[1])===Number(data.radio_freq)&&Number(p[2])===Number(data.radio_bw)&&Number(p[3])===Number(data.radio_sf)&&Number(p[4])===Number(data.radio_cr));document.getElementById('radio-preset').value=presetIndex<0?'custom':String(presetIndex);deviceSettingsLoaded=true;refreshDiscoveredNodes();initMovableDeviceCards();message.textContent='Device settings loaded.';message.dataset.state='success'}catch(error){message.textContent=error.message;message.dataset.state='error'}}
+async function loadDeviceSettings(){deviceSettingsLoaded=false;loadedDeviceSettings=null;let message=document.getElementById('device-settings-status');message.dataset.state='';message.textContent='Loading settings from device...';try{let response=await fetch('/api/device-settings'),data=await response.json();if(!response.ok)throw new Error(data.error||'Device settings could not be loaded');loadedDeviceSettings=data;document.getElementById('device-identity-name').textContent=data.name||'Unnamed device';document.getElementById('device-identity-status').textContent='CONNECTED';document.getElementById('device-identity-status').className='header-status connected';setIdentityRows(data);document.getElementById('device-name').value=data.name||'';document.getElementById('custom-radio-frequency').value=data.radio_freq??'';document.getElementById('custom-radio-bandwidth').value=String(data.radio_bw??125);document.getElementById('custom-radio-spreading-factor').value=String(data.radio_sf??7);document.getElementById('custom-radio-coding-rate').value=String(data.radio_cr??5);document.getElementById('custom-tx-power').value=data.tx_power??20;document.getElementById('rx-delay').value=data.rx_delay??0;document.getElementById('airtime-factor').value=data.airtime_factor??0;document.getElementById('advert-lat').value=data.adv_lat??'';document.getElementById('advert-lon').value=data.adv_lon??'';document.getElementById('gps-interval').value=data.custom_vars?.gps_interval??'';document.getElementById('gps-enabled').checked=data.custom_vars?.gps==='1';document.getElementById('path-hash-mode').value=String(Math.max(0,Number(data.path_hash_mode??0)));document.getElementById('manual-add-contacts').checked=Boolean(data.manual_add_contacts);document.getElementById('multi-acks').checked=Number(data.multi_acks)===1;document.getElementById('advert-location-policy').checked=Number(data.adv_loc_policy)!==0;document.getElementById('telemetry-mode-base').value=String(data.telemetry_mode_base??0);document.getElementById('telemetry-mode-loc').value=String(data.telemetry_mode_loc??0);document.getElementById('telemetry-mode-env').value=String(data.telemetry_mode_env??0);let flags=Number(data.auto_add_config?.config??0);document.getElementById('auto-add-overwrite').checked=Boolean(flags&1);document.getElementById('auto-add-users').checked=Boolean(flags&2);document.getElementById('auto-add-repeaters').checked=Boolean(flags&4);document.getElementById('auto-add-rooms').checked=Boolean(flags&8);document.getElementById('auto-add-sensors').checked=Boolean(flags&16);let repeat=document.getElementById('client-repeat'),repeatValue=data.device_info?.repeat;repeat.disabled=repeatValue===undefined||repeatValue===null;repeat.checked=Boolean(repeatValue);document.getElementById('client-repeat-row').hidden=repeat.disabled;document.getElementById('tx-power-limit').textContent='Device maximum: '+String(data.max_tx_power??30)+' dBm. Check your local radio regulations before applying a preset.';initializeRadioPresets();let presetIndex=referenceRadioPresets.findIndex(p=>Number(p[1])===Number(data.radio_freq)&&Number(p[2])===Number(data.radio_bw)&&Number(p[3])===Number(data.radio_sf)&&Number(p[4])===Number(data.radio_cr));document.getElementById('radio-preset').value=presetIndex<0?'custom':String(presetIndex);deviceSettingsLoaded=true;syncLocationPickerFromInputs(true);refreshDiscoveredNodes();initMovableDeviceCards();setTimeout(initLocationPickerMap,150);message.textContent='Device settings loaded.';message.dataset.state='success'}catch(error){message.textContent=error.message;message.dataset.state='error'}}
 async function saveDeviceSettings(event){event.preventDefault();let message=document.getElementById('device-settings-status');if(!loadedDeviceSettings){message.textContent='Load settings from the connected device first.';message.dataset.state='error';return}let form=new FormData(document.getElementById('device-settings-form')),autoFlags=(document.getElementById('auto-add-overwrite').checked?1:0)|(document.getElementById('auto-add-users').checked?2:0)|(document.getElementById('auto-add-repeaters').checked?4:0)|(document.getElementById('auto-add-rooms').checked?8:0)|(document.getElementById('auto-add-sensors').checked?16:0),values={name:String(form.get('name')||'').trim(),radio_freq:Number(form.get('radio_freq')),radio_bw:Number(form.get('radio_bw')),radio_sf:Number(form.get('radio_sf')),radio_cr:Number(form.get('radio_cr')),tx_power:Number(form.get('tx_power')),rx_delay:Number(form.get('rx_delay')||0),airtime_factor:Number(form.get('airtime_factor')||0),adv_lat:Number(form.get('adv_lat')||loadedDeviceSettings.adv_lat||0),adv_lon:Number(form.get('adv_lon')||loadedDeviceSettings.adv_lon||0),telemetry_mode_base:Number(form.get('telemetry_mode_base')),telemetry_mode_loc:Number(form.get('telemetry_mode_loc')),telemetry_mode_env:Number(form.get('telemetry_mode_env')),adv_loc_policy:document.getElementById('advert-location-policy').checked?1:0,manual_add_contacts:document.getElementById('manual-add-contacts').checked,multi_acks:document.getElementById('multi-acks').checked,repeat:document.getElementById('client-repeat').checked,path_hash_mode:Number(form.get('path_hash_mode')),gps_enabled:document.getElementById('gps-enabled').checked,auto_add_flags:autoFlags};let interval=document.getElementById('gps-interval').value.trim();if(interval)values.gps_interval=Number(interval);message.dataset.state='';message.textContent='Saving settings to device...';try{let response=await fetch('/api/device-settings',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({values})}),data=await response.json();if(!response.ok)throw new Error(data.error||'Device settings could not be saved');await loadDeviceSettings();message.textContent='Device settings saved.';message.dataset.state='success'}catch(error){message.textContent=error.message;message.dataset.state='error'}}
 async function runDeviceAction(action,options={}){if(action==='reboot'&&!window.confirm('Reboot the connected MeshCore device?'))return;if(action==='delete_paths'&&!window.confirm('Reset known routing paths for all contacts?'))return;let status=document.getElementById('device-action-status'),output=document.getElementById('device-debug-output');status.dataset.state='';status.textContent='Running device action...';try{let response=await fetch('/api/device-settings/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...options})}),data=await response.json();if(!response.ok)throw new Error(data.error||'Device action failed');status.textContent=data.message||'Action completed.';if(data.result!==undefined){output.hidden=false;output.textContent=JSON.stringify(data.result,null,2)}}catch(error){status.textContent=error.message;status.dataset.state='error'}}
 async function exportDeviceGpx(type){let status=document.getElementById('gpx-export-status');status.textContent='Preparing GPX export...';try{let response=await fetch('/api/device-settings/export?type='+encodeURIComponent(type));if(!response.ok){let error=await response.json();throw new Error(error.error||'GPX export failed')}let blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='meshcore_'+type+'.gpx';link.click();URL.revokeObjectURL(url);status.textContent='GPX export downloaded.'}catch(error){status.textContent=error.message;status.dataset.state='error'}}
@@ -7665,6 +7801,8 @@ async def check_for_update_handler(request):
 
 
 def _persist_peers_cache():
+    if not app_state.get("is_connected"):
+        return
     try:
         if app_state.get("contacts") or app_state.get("channels"):
             Path("/root/Meshcore-Ollama-bot/peers_cache.json").write_text(
@@ -7681,7 +7819,8 @@ async def peers_handler(request):
     # the radio with get_contacts calls, which was tripping ERR_CODE_BAD_STATE.
     # Serve the cached snapshot instead and let telemetry_loop keep it warm.
     nodes = []
-    for node_id, entry in app_state["contacts"].items():
+    contact_items = app_state["contacts"].items() if app_state.get("is_connected") else []
+    for node_id, entry in contact_items:
         coordinates = coordinates_from_entry(entry)
         contact = entry.get("contact", entry) if isinstance(entry, dict) else {}
         if not isinstance(contact, dict):
@@ -8100,23 +8239,49 @@ async def manage_contact_handler(request):
         if action == "login":
             password = str(data.get("password", ""))
             peer_type = int(contact.get("type") or 2)
-            async with paced_hardware_lock():
-                sig = inspect.signature(commands.send_login_sync)
-                if "dst_type" in sig.parameters:
-                    event = await asyncio.wait_for(
-                        commands.send_login_sync(contact, password, min_timeout=8, dst_type=peer_type),
-                        timeout=30,
-                    )
-                else:
-                    event = await asyncio.wait_for(
-                        commands.send_login_sync(contact, password, min_timeout=8),
-                        timeout=30,
-                    )
             login_ok_type = getattr(EventType, "LOGIN_SUCCESS", None)
             login_fail_type = getattr(EventType, "LOGIN_FAILED", None)
-            if event is None or event.type in {EventType.ERROR, login_fail_type} or (login_ok_type is not None and event.type != login_ok_type):
-                err_msg = "Incorrect password." if (event is not None and event.type == login_fail_type) else "Login failed or timed out. Check the password."
+
+            if not password:
+                return web.json_response({"error": "Enter the admin password (or click View Status as Guest)."}, status=400)
+
+            async def _do_login(pw_val, wait_sec=10):
+                return await asyncio.wait_for(
+                    commands.send_login_sync(contact, pw_val, timeout=wait_sec, min_timeout=wait_sec),
+                    timeout=wait_sec + 6,
+                )
+
+            def _is_login_ok(ev):
+                if ev is None or ev.type in {EventType.ERROR, login_fail_type}:
+                    return False
+                return login_ok_type is None or ev.type == login_ok_type
+
+            async with paced_hardware_lock():
+                # Race LOGIN_SUCCESS and LOGIN_FAILED so an immediate wrong-password rejection
+                # returns instantly instead of waiting the full timeout.
+                result = await commands._send_login_raw(contact, password)
+                if result is None or result.type == EventType.ERROR:
+                    event = result
+                else:
+                    wait_sec = max(10.0, (result.payload.get("suggested_timeout", 0) / 800.0) if isinstance(result.payload, dict) else 10.0)
+                    t_ok = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(EventType.LOGIN_SUCCESS, timeout=wait_sec))
+                    t_fail = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(EventType.LOGIN_FAILED, timeout=wait_sec))
+                    done, pending = await asyncio.wait({t_ok, t_fail}, return_when=asyncio.FIRST_COMPLETED)
+                    for p in pending:
+                        p.cancel()
+                    event = next(iter(done)).result() if done else None
+
+            if not _is_login_ok(event):
+                log_to_dash(f"Login debug ({name}, type={peer_type}, pw_len={len(password)}): event={getattr(event, 'type', None)} payload={getattr(event, 'payload', None)}")
+                if event is not None and event.type == login_fail_type:
+                    err_msg = "Incorrect admin password rejected by node."
+                else:
+                    err_msg = "No reply from node (timed out or wrong password)."
                 return web.json_response({"error": err_msg}, status=401)
+
+            payload = event.payload if isinstance(event.payload, dict) else {}
+            if payload.get("is_admin") is False:
+                return web.json_response({"error": "Authenticated as Guest only (not Admin). Enter the Admin password."}, status=403)
             if peer_type == 3:
                 pk_full = str(contact.get("public_key") or data.get("target") or "").strip().lower()
                 if pk_full:
@@ -9010,6 +9175,8 @@ async def auto_connect_hardware():
 
 
 async def on_startup(app):
+    if "_mqtt_bridge_heartbeat_loop" in globals():
+        asyncio.create_task(_mqtt_bridge_heartbeat_loop())
     try:
         cache_p = Path("/root/Meshcore-Ollama-bot/peers_cache.json")
         if cache_p.exists():
@@ -9614,26 +9781,40 @@ async def openwebrx_stop_handler(request):
         subprocess.run(["sudo", "-n", "systemctl", "start", "noaa-same.service"], capture_output=True)
     return web.json_response({"ok": True})
 
+
+async def _mqtt_bridge_heartbeat_loop():
+    while True:
+        try:
+            if _get_mqtt_bridge_cfg().get("enabled") and (app_state.get("is_connected") or app_state.get("connected")):
+                _publish_mqtt_bridge_status()
+        except Exception:
+            pass
+        await asyncio.sleep(60)
+
 async def mqtt_bridge_get_handler(request):
     return web.json_response({**_get_mqtt_bridge_cfg(), **MQTT_BRIDGE_STATS})
 
 async def mqtt_bridge_post_handler(request):
-    body = await request.json()
-    cfg = app_config if "app_config" in globals() and isinstance(app_config, dict) else {}
-    cfg["mqtt_bridge"] = {
-        "enabled": bool(body.get("enabled", True)),
-        "host": str(body.get("host") or "127.0.0.1").strip(),
-        "port": int(body.get("port") or 1883),
-        "topic_prefix": str(body.get("topic_prefix") or "meshcore/BDL").strip().strip("/"),
-        "username": str(body.get("username") or "").strip(),
-        "password": str(body.get("password") or ""),
-    }
-    if "write_app_config" in globals():
-        write_app_config(cfg)
-    else:
-        Path("config.json").write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-    _publish_mqtt_bridge_status()
-    return web.json_response({"ok": True, **_get_mqtt_bridge_cfg()})
+    try:
+        body = await request.json()
+        cfg = app_config if "app_config" in globals() and isinstance(app_config, dict) else {}
+        cfg["mqtt_bridge"] = {
+            "enabled": bool(body.get("enabled", True)),
+            "host": str(body.get("host") or "127.0.0.1").strip(),
+            "port": int(body.get("port") or 1883),
+            "topic_prefix": str(body.get("topic_prefix") or "meshcore/BDL").strip().strip("/"),
+            "username": str(body.get("username") or "").strip(),
+            "password": str(body.get("password") or ""),
+        }
+        if "write_app_config" in globals() and callable(write_app_config):
+            write_app_config(cfg)
+        else:
+            target_cfg = CONFIG_FILE_PATH if "CONFIG_FILE_PATH" in globals() else Path("/root/Meshcore-Ollama-bot/config.json")
+            target_cfg.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+        _publish_mqtt_bridge_status()
+        return web.json_response({"ok": True, **_get_mqtt_bridge_cfg(), **MQTT_BRIDGE_STATS})
+    except Exception as exc:
+        return web.json_response({"error": str(exc)}, status=500)
 
 async def mqtt_bridge_test_handler(request):
     if not _publish_mqtt_bridge_status():
