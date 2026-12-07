@@ -4016,9 +4016,14 @@ def _publish_mqtt_bridge_status():
     oid, oname, lat, lon = _resolve_gateway_meta()
     payload = {
         "status": "online" if (app_state.get("is_connected") or app_state.get("connected")) else "offline",
-        "origin": oname, "origin_id": oid, "name": oname, "role": "companion",
-        "lat": lat, "lon": lon,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "origin": oname,
+        "origin_id": oid,
+        "name": oname,
+        "role": "companion",
+        "client_version": "meshcore-madhat/1.0",
+        "lat": lat,
+        "lon": lon,
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
     }
     return _mqtt_pub_async(f"{mb['topic_prefix']}/{oid}/status", payload)
 
@@ -4030,12 +4035,16 @@ def _forward_packet_to_livemap(payload):
         if not isinstance(raw_hex, str) or len(raw_hex.strip()) < 6:
             return
         oid, oname, _, _ = _resolve_gateway_meta()
+        clean_raw = (raw_hex.replace(" ", "").strip().upper()[4:] if ("raw_hex" in payload and len(raw_hex.replace(" ", "").strip()) > 8) else raw_hex.replace(" ", "").strip().upper())
         pkt = {
-            "raw": (raw_hex.replace(" ", "").strip().upper()[4:] if ("raw_hex" in payload and len(raw_hex.replace(" ", "").strip()) > 8) else raw_hex.replace(" ", "").strip().upper()),
+            "type": "PACKET",
+            "direction": "rx",
+            "raw": clean_raw,
             "SNR": payload.get("snr") or payload.get("SNR") or 0,
             "RSSI": payload.get("rssi") or payload.get("RSSI") or 0,
-            "origin": oname, "origin_id": oid,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "origin": oname,
+            "origin_id": oid,
+            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
         }
         _mqtt_pub_async(f"{_get_mqtt_bridge_cfg()['topic_prefix']}/{oid}/packets", pkt)
     except Exception:
