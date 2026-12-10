@@ -6197,8 +6197,10 @@ function openMapContactCard(peer){
   let isManageable=Number(peer.type)===2||Number(peer.type)===3;
   let mk=(tag,txt,cls)=>{let e=document.createElement(tag);if(txt)e.textContent=txt;if(cls)e.className=cls;return e;};
   let ov=mk('div','','mc-overlay');ov.id='mc-contact-overlay';
+  ov.style.cssText='position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(6,10,16,.68);backdrop-filter:blur(3px);padding:16px';
   ov.onclick=e=>{if(e.target===ov)ov.remove();};
-  let box=mk('div','','mc-admin');box.style.maxWidth='460px';
+  let box=mk('div');
+  box.style.cssText='width:min(420px,92vw);max-height:82vh;overflow-y:auto;background:#111827;border:1px solid #2b3545;border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.65);display:flex;flex-direction:column;color:#e2e8f0';
   let top=mk('div','','mc-admin-top');
   let back=mk('button','←','secondary');back.type='button';back.onclick=()=>ov.remove();
   let hdr=mk('div','','mc-admin-title');hdr.append(back,mk('h3','Contact'));
