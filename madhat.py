@@ -4852,6 +4852,7 @@ async def auto_relogin_saved_rooms(only_pk: str = ""):
                     await asyncio.wait_for(commands.send_login_sync(contact, str(pw), min_timeout=6, dst_type=3), timeout=18)
                 else:
                     await asyncio.wait_for(commands.send_login_sync(contact, str(pw), min_timeout=6), timeout=18)
+            app_state.setdefault("synced_rooms", set()).add(pk_norm)
             log_to_dash(f"Auto-synced Room Server session for {display_name(pk_norm, entry)}.")
         except Exception:
             pass
@@ -8533,6 +8534,10 @@ async def manage_contact_handler(request):
 
             if not password:
                 return web.json_response({"error": "Enter the admin password (or click View Status as Guest)."}, status=400)
+            pk_check = str(contact.get("public_key") or data.get("target") or "").strip().lower()
+            saved_room_pw = (app_config.get("room_passwords") or {}).get(pk_check)
+            if peer_type == 3 and pk_check in (app_state.get("synced_rooms") or set()) and saved_room_pw == password:
+                return web.json_response({"ok": True, "target": data.get("target"), "name": name, "type": peer_type, "cached": True})
 
             async def _do_login(pw_val, wait_sec=10):
                 return await asyncio.wait_for(
@@ -8586,6 +8591,8 @@ async def manage_contact_handler(request):
                 return web.json_response({"error": "Authenticated as Guest only (not Admin). Enter the Admin password."}, status=403)
             if peer_type == 3:
                 pk_full = str(contact.get("public_key") or data.get("target") or "").strip().lower()
+                if pk_full:
+                    app_state.setdefault("synced_rooms", set()).add(pk_full)
                 if pk_full:
                     r_pws = app_config.setdefault("room_passwords", {})
                     if r_pws.get(pk_full) != password:
