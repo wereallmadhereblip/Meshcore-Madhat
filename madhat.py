@@ -8545,20 +8545,29 @@ async def manage_contact_handler(request):
                     return False
                 return login_ok_type is None or ev.type == login_ok_type
 
-            async with paced_hardware_lock():
-                # Race LOGIN_SUCCESS and LOGIN_FAILED so an immediate wrong-password rejection
-                # returns instantly instead of waiting the full timeout.
-                result = await commands._send_login_raw(contact, password)
-                if result is None or result.type == EventType.ERROR:
-                    event = result
-                else:
-                    wait_sec = max(10.0, (result.payload.get("suggested_timeout", 0) / 800.0) if isinstance(result.payload, dict) else 10.0)
-                    t_ok = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(EventType.LOGIN_SUCCESS, timeout=wait_sec))
-                    t_fail = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(EventType.LOGIN_FAILED, timeout=wait_sec))
-                    done, pending = await asyncio.wait({t_ok, t_fail}, return_when=asyncio.FIRST_COMPLETED)
-                    for p in pending:
-                        p.cancel()
-                    event = next(iter(done)).result() if done else None
+            event = None
+            for attempt in range(2):
+                async with paced_hardware_lock():
+                    if attempt == 1 and hasattr(commands, "send_logout"):
+                        try:
+                            await asyncio.wait_for(commands.send_logout(contact), timeout=2.5)
+                            await asyncio.sleep(0.6)
+                        except Exception:
+                            pass
+                    result = await commands._send_login_raw(contact, password)
+                    if result is None or result.type == EventType.ERROR:
+                        event = result
+                    else:
+                        wait_sec = max(10.0, (result.payload.get("suggested_timeout", 0) / 800.0) if isinstance(result.payload, dict) else 10.0)
+                        t_ok = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(EventType.LOGIN_SUCCESS, timeout=wait_sec))
+                        t_fail = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(EventType.LOGIN_FAILED, timeout=wait_sec))
+                        done, pending = await asyncio.wait({t_ok, t_fail}, return_when=asyncio.FIRST_COMPLETED)
+                        for pending_task in pending:
+                            pending_task.cancel()
+                        event = next(iter(done)).result() if done else None
+                if _is_login_ok(event) or (event is not None and event.type == login_fail_type):
+                    break
+                await asyncio.sleep(1.0)
 
             if not _is_login_ok(event):
                 log_to_dash(f"Login debug ({name}, type={peer_type}, pw_len={len(password)}): event={getattr(event, 'type', None)} payload={getattr(event, 'payload', None)}")
