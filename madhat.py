@@ -6188,7 +6188,76 @@ function usUnitTelemetry(type,value){let n=Number(value);if(value===null||value=
 async function renderPeerDetails(nodeId,container){if(!container)return;container.hidden=false;let knownPeer=mapNodes.find(peer=>String(peer.id)===String(nodeId))||{},appendContactDetails=node=>{let pub=String(node.public_key||node.id||'').trim();let rawHops=node.hops??node.out_path_len,hops=Number(rawHops);appendPeerDetail(container,'Name',node.name||'Unnamed node');appendPeerDetail(container,'Role',peerTypeLabel(node.type));if(pub){appendPeerDetail(container,'Public key',pub);let copyRow=document.createElement('div');copyRow.style.gridColumn='1 / -1';let copyBtn=document.createElement('button');copyBtn.type='button';copyBtn.className='secondary';copyBtn.style.cssText='padding:4px 10px;font-size:12px;margin-top:2px';copyBtn.textContent='Copy Public Key';copyBtn.onclick=async()=>{let ok=await copyText(pub);showToast(ok?'Copied':'Copy failed',ok?'Full public key copied to clipboard.':'Could not copy key.')};copyRow.append(copyBtn);container.appendChild(copyRow)}let routeText='Flood (auto-discover)';if(Number.isInteger(hops)&&hops===0){routeText='Direct (0 hops)'}else if(Number.isInteger(hops)&&hops>0){let outP=String(node.out_path||'').toUpperCase();routeText=hops+(hops===1?' hop':' hops')+(outP?' ('+outP+')':'')}appendPeerDetail(container,'Routing / Path',routeText);let lat=Number(node.latitude),lon=Number(node.longitude);if(Number.isFinite(lat)&&Number.isFinite(lon)&&(lat!==0||lon!==0)){appendPeerDetail(container,'GPS Location',lat.toFixed(6)+', '+lon.toFixed(6))}if(node.altitude!==undefined&&node.altitude!==null&&node.altitude!==''){appendPeerDetail(container,'Elevation',usUnitTelemetry('altitude',node.altitude))}appendPeerDetail(container,'Last heard',Number(node.last_heard)>0?(d=>d.toLocaleDateString()+' '+fmtTime(d))(new Date(Number(node.last_heard)*1000)):'Not available')};container.replaceChildren();appendContactDetails(knownPeer);appendPeerDetail(container,'Telemetry','Requesting live telemetry...');try{let response=await fetch('/api/peer-telemetry?node_id='+encodeURIComponent(nodeId)),data=await response.json();if(!response.ok)throw new Error(data.error||'Peer details could not be loaded');container.replaceChildren();appendContactDetails({...knownPeer,...(data.node||{})});let telemetry=data.telemetry||[];for(let item of telemetry){let label=String(item.type||'Telemetry');let value=item.value;if(value&&typeof value==='object')value=Object.entries(value).map(([key,entry])=>key+': '+entry).join(', ');else value=usUnitTelemetry(label,value);if(value!==null&&value!==undefined)appendPeerDetail(container,label,value)}if(!telemetry.length)appendPeerDetail(container,'Telemetry','No telemetry reported by this node.')}catch(error){appendPeerDetail(container,'Telemetry',error.message)}}
 const peerMarkerSvgs={users:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21a7 7 0 0 1 14 0"/></svg>',repeaters:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V8M8 20h8M6 11a8 8 0 0 1 12 0M3 8a12 12 0 0 1 18 0"/><circle cx="12" cy="5" r="1"/></svg>','room-servers':'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5h.01M8 16.5h.01M12 7.5h5M12 16.5h5"/></svg>',sensors:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 14.76V5a3 3 0 0 0-6 0v9.76a5 5 0 1 0 6 0Z"/><path d="M11 11v6"/></svg>',unknown:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/></svg>'};
 function peerMarkerIcon(peer){let category=nodeCategory(peer);return L.divIcon({className:'',html:`<span class="map-peer-icon map-peer-icon-${category}" aria-label="${category}">${peerMarkerSvgs[category]||peerMarkerSvgs.unknown}</span>`,iconSize:[32,32],iconAnchor:[16,16]})}
-function renderMapMarkers(){if(!dashboardMap||!mapMarkers)return;mapMarkers.clearLayers();let bounds=[];for(let peer of sortedFilteredNodes('map-node-sort','map-node-type-filter','map-node-search')){if(!Number.isFinite(peer.latitude)||!Number.isFinite(peer.longitude))continue;let point=[peer.latitude,peer.longitude],marker=L.marker(point,{icon:peerMarkerIcon(peer),title:peer.name+' ('+nodeCategory(peer)+')'}).bindPopup(peerPopupContent(peer)).addTo(mapMarkers);marker.on('click',()=>expandKnownPeerRow(peer.id));bounds.push(point)}if(Number.isFinite(gatewayTelemetry.latitude)&&Number.isFinite(gatewayTelemetry.longitude)){let point=[gatewayTelemetry.latitude,gatewayTelemetry.longitude];L.circleMarker(point,{radius:9,color:'#0d1117',weight:2,fillColor:'#36d1dc',fillOpacity:1}).bindPopup(popupContent('This gateway','Current radio location')).addTo(mapMarkers);bounds.push(point)}let signature=JSON.stringify(bounds);if(bounds.length&&signature!==mapBoundsSignature){dashboardMap.fitBounds(bounds,{padding:[36,36],maxZoom:12});mapBoundsSignature=signature}else if(!bounds.length){mapBoundsSignature=''}document.getElementById('map-message').hidden=bounds.length>0;document.getElementById('map-message').textContent='No peer or gateway location data is available yet.'}
+function openMapContactCard(peer){
+  document.getElementById('mc-contact-overlay')?.remove();
+  if(!peer)return;
+  let id=String(peer.id),pub=String(peer.public_key||peer.id||'').trim();
+  let shortKey=pub.length>16?`<${pub.slice(0,8)}...${pub.slice(-8)}>`:(pub?`<${pub}>`:'');
+  let roleTxt=typeof peerTypeLabel==='function'?peerTypeLabel(peer.type):(Number(peer.type)===2?'Repeater':(Number(peer.type)===3?'Room Server':'Companion'));
+  let isManageable=Number(peer.type)===2||Number(peer.type)===3;
+  let mk=(tag,txt,cls)=>{let e=document.createElement(tag);if(txt)e.textContent=txt;if(cls)e.className=cls;return e;};
+  let ov=mk('div','','mc-overlay');ov.id='mc-contact-overlay';
+  ov.onclick=e=>{if(e.target===ov)ov.remove();};
+  let box=mk('div','','mc-admin');box.style.maxWidth='460px';
+  let top=mk('div','','mc-admin-top');
+  let back=mk('button','←','secondary');back.type='button';back.onclick=()=>ov.remove();
+  let hdr=mk('div','','mc-admin-title');hdr.append(back,mk('h3','Contact'));
+  top.append(hdr,mk('small',roleTxt));
+  let body=mk('div','','mc-admin-body');body.style.cssText='display:flex;flex-direction:column;gap:12px;padding:16px';
+  let hero=mk('div');hero.style.cssText='display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:8px 0';
+  let badge=mk('div',Number(peer.type)===2?'📡':(Number(peer.type)===3?'💬':'📻'));
+  badge.style.cssText='width:52px;height:52px;border-radius:50%;background:#1e293b;border:1px solid #334155;display:flex;align-items:center;justify-content:center;font-size:24px';
+  let nm=mk('h3',peer.name||'Unnamed node');nm.style.margin='4px 0 0';
+  let sk=mk('small',shortKey);sk.style.color='#8b9bb4';
+  hero.append(badge,nm,sk);
+  let actBar=mk('div');actBar.style.cssText='display:grid;grid-template-columns:repeat(4,1fr);gap:8px';
+  const mkAct=(ico,lbl,fn)=>{
+    let b=mk('button','','secondary');b.type='button';
+    b.style.cssText='display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 6px;font-size:12px';
+    let s1=mk('span',ico);s1.style.fontSize='16px';
+    b.append(s1,mk('span',lbl));b.onclick=fn;return b;
+  };
+  let isFav=typeof favoriteNodeIds!=='undefined'&&favoriteNodeIds.has(id);
+  let favBtn=mkAct(isFav?'★':'☆','Favourite',async()=>{
+    if(typeof toggleFavoriteNode==='function'){await toggleFavoriteNode(id);}
+    let nowFav=typeof favoriteNodeIds!=='undefined'&&favoriteNodeIds.has(id);
+    favBtn.firstChild.textContent=nowFav?'★':'☆';
+    showToast(nowFav?'Favourited':'Removed',peer.name||'Contact updated');
+  });
+  let telBox=mk('div');telBox.hidden=true;telBox.style.cssText='background:#0f172a;border:1px solid #2b3545;border-radius:8px;padding:10px;font-size:12px;display:grid;grid-template-columns:1fr 1fr;gap:6px';
+  actBar.append(
+    mkAct(isManageable?'⚙':'💬',isManageable?'Manage':'Message',()=>{ov.remove();if(isManageable&&typeof openRepeaterManage==='function')openRepeaterManage(peer);else if(typeof selectNode==='function')selectNode(id);}),
+    favBtn,
+    mkAct('📊','Telemetry',()=>{telBox.hidden=false;if(typeof renderPeerDetails==='function')renderPeerDetails(id,telBox);}),
+    mkAct('🔗','Share',async()=>{
+      let lat=Number(peer.latitude),lon=Number(peer.longitude);
+      let txt=`${peer.name||'MeshCore Node'} (${roleTxt})\nKey: ${pub}`+(Number.isFinite(lat)&&Number.isFinite(lon)?`\nLocation: ${lat.toFixed(6)}, ${lon.toFixed(6)}`:'');
+      let ok=await copyText(txt);showToast(ok?'Copied':'Copy failed',ok?'Contact info & key copied.':'Clipboard blocked.');
+    })
+  );
+  let rows=mk('div');rows.style.cssText='display:flex;flex-direction:column;gap:8px;background:#0f172a;border:1px solid #2b3545;border-radius:10px;padding:12px';
+  const addRow=(k,v,copyVal='')=>{
+    let r=mk('div');r.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #1e293b;padding-bottom:6px';
+    let L=mk('div');L.style.minWidth='0';
+    let kl=mk('div',k);kl.style.cssText='font-size:11px;color:#8b9bb4';
+    let vl=mk('div',v);vl.style.cssText='font-size:13px;word-break:break-all';
+    L.append(kl,vl);r.append(L);
+    if(copyVal){let cb=mk('button','📋','secondary');cb.type='button';cb.style.cssText='padding:4px 8px;width:auto;flex-shrink:0';cb.onclick=async()=>{let ok=await copyText(copyVal);showToast(ok?'Copied':'Failed',ok?k+' copied.':'Could not copy.');};r.append(cb);}
+    rows.append(r);
+  };
+  addRow('Name',peer.name||'Unnamed node');
+  addRow('Role',roleTxt);
+  let lh=Number(peer.last_heard)>0?(d=>d.toLocaleDateString()+' '+fmtTime(d))(new Date(Number(peer.last_heard)*1000)):'Not available';
+  addRow('Last Contact',lh);
+  if(pub)addRow('Public Key',pub,pub);
+  let lat=Number(peer.latitude),lon=Number(peer.longitude);
+  if(Number.isFinite(lat)&&Number.isFinite(lon)&&(lat!==0||lon!==0))addRow('Position',`${lat.toFixed(6)}, ${lon.toFixed(6)}`,`${lat.toFixed(6)}, ${lon.toFixed(6)}`);
+  let hops=Number(peer.hops??peer.out_path_len);
+  addRow('Routing / Path',Number.isInteger(hops)?(hops===0?'Direct (0 hops)':hops+(hops===1?' hop':' hops')):'Flood (auto-discover)');
+  body.append(hero,actBar,rows,telBox);
+  box.append(top,body);ov.append(box);document.body.append(ov);
+}
+function renderMapMarkers(){if(!dashboardMap||!mapMarkers)return;mapMarkers.clearLayers();let bounds=[];for(let peer of sortedFilteredNodes('map-node-sort','map-node-type-filter','map-node-search')){if(!Number.isFinite(peer.latitude)||!Number.isFinite(peer.longitude))continue;let point=[peer.latitude,peer.longitude],marker=L.marker(point,{icon:peerMarkerIcon(peer),title:peer.name+' ('+nodeCategory(peer)+')'}).bindPopup(peerPopupContent(peer)).addTo(mapMarkers);marker.on('click',()=>openMapContactCard(peer));bounds.push(point)}if(Number.isFinite(gatewayTelemetry.latitude)&&Number.isFinite(gatewayTelemetry.longitude)){let point=[gatewayTelemetry.latitude,gatewayTelemetry.longitude];L.circleMarker(point,{radius:9,color:'#0d1117',weight:2,fillColor:'#36d1dc',fillOpacity:1}).bindPopup(popupContent('This gateway','Current radio location')).addTo(mapMarkers);bounds.push(point)}let signature=JSON.stringify(bounds);if(bounds.length&&signature!==mapBoundsSignature){dashboardMap.fitBounds(bounds,{padding:[36,36],maxZoom:12});mapBoundsSignature=signature}else if(!bounds.length){mapBoundsSignature=''}document.getElementById('map-message').hidden=bounds.length>0;document.getElementById('map-message').textContent='No peer or gateway location data is available yet.'}
 function nodeCategory(node){let type=String(node.type??'').toLowerCase();if(type==='1'||type==='client')return 'users';if(type==='2'||type==='repeater')return 'repeaters';if(type==='3'||type==='room server'||type==='room_server')return 'room-servers';if(type==='4'||type==='sensor')return 'sensors';return 'unknown'}
 function sortedFilteredNodes(sortId='node-sort',typeId='node-type-filter',searchId='node-search'){let category=document.getElementById(typeId).value,query=document.getElementById(searchId)?.value.trim().toLowerCase()||'',nodes=mapNodes.filter(node=>(category==='all'||(category==='favorites'?favoriteNodeIds.has(String(node.id)):nodeCategory(node)===category))&&(!query||String(node.name||'').toLowerCase().includes(query)||String(node.id).toLowerCase().includes(query))),sort=document.getElementById(sortId).value;nodes.sort((left,right)=>{if(sort==='heard')return Number(right.last_heard||0)-Number(left.last_heard||0)||left.name.localeCompare(right.name);if(sort==='messages')return Number(right.last_message_at||0)-Number(left.last_message_at||0)||left.name.localeCompare(right.name);return left.name.localeCompare(right.name)})
 return nodes}
