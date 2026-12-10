@@ -6558,10 +6558,25 @@ function openRepeaterManage(peer){
     row.onclick=()=>{if(!authed){showToast('Login required','Log in first');return;}drw.hidden=!drw.hidden;};
     cTools.append(row,drw);
   };
-  addTool('Advert','Send a flood advert',d=>{d.append(btn('Send Flood Advert',async()=>{await run('advert',true,'Send Flood Advert');showToast('Sent','Flood advert sent');}),btn('Zero-Hop Advert',async()=>{await run('advert.zerohop',true,'Zero-Hop Advert');showToast('Sent','Zero-hop advert sent');}));});
-  addTool('Repeat Mode','Enable or disable packet repeating',d=>{d.append(btn('Repeat ON',async()=>{await run('set repeat on',true,'Enable Repeat Mode');showToast('Updated','Repeat enabled');}),btn('Repeat OFF',async()=>{await run('set repeat off',true,'Disable Repeat Mode');showToast('Updated','Repeat disabled');}));});
-  addTool('Advert Intervals','Set auto advert intervals',d=>{let ia=mk('input');ia.placeholder='Flood hrs (3-168)';ia.style.width='140px';d.append(ia,btn('Save',async()=>{if(ia.value.trim())await run('set flood.advert.interval '+ia.value.trim(),true,'Update Advert Interval');showToast('Saved','Interval updated');}));});
-  addTool('Position','Set node position on the map',d=>{
+  addTool('Owner Info','Add public contact or info',d=>{
+    d.style.flexDirection='column';d.style.alignItems='stretch';
+    let r=mk('div');r.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';
+    let oi=mk('input');oi.placeholder='Owner callsign, email, or notes';oi.style.flex='1';oi.style.minWidth='180px';
+    r.append(oi,btn('Load',async()=>{let rep=await run('get owner.info',true,'Load Owner Info');oi.value=String(rep||'').replace(/^->\s*/,'').trim();},'secondary'),btn('Save',async()=>{await run('set owner.info '+oi.value.trim(),true,'Save Owner Info');showToast('Saved','Owner info updated');}));
+    d.append(r);
+  });
+  addTool('Advert','Repeater will send a flood advert',d=>{d.append(btn('Send Flood Advert',async()=>{await run('advert',true,'Send Flood Advert');showToast('Sent','Flood advert sent');}),btn('Zero-Hop Advert',async()=>{await run('advert.zerohop',true,'Zero-Hop Advert');showToast('Sent','Zero-hop advert sent');}));});
+  addTool('Advert Intervals','Set auto advert intervals',d=>{
+    d.style.flexDirection='column';d.style.alignItems='stretch';d.style.gap='8px';
+    let r1=mk('div');r1.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';
+    let iz=mk('input');iz.placeholder='Zero-hop min (0=off, 60-240)';iz.style.width='185px';
+    r1.append(iz,btn('Save Zero-Hop',async()=>{if(iz.value.trim())await run('set advert.interval '+iz.value.trim(),true,'Update Zero-Hop Interval');showToast('Saved','Zero-hop interval updated');}));
+    let r2=mk('div');r2.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';
+    let ia=mk('input');ia.placeholder='Flood hrs (3-168)';ia.style.width='185px';
+    r2.append(ia,btn('Save Flood',async()=>{if(ia.value.trim())await run('set flood.advert.interval '+ia.value.trim(),true,'Update Flood Advert Interval');showToast('Saved','Flood interval updated');}),btn('↻ Load',async()=>{let z=await run('get advert.interval',true,'Load Zero-Hop Interval');let f=await run('get flood.advert.interval',true,'Load Flood Interval');iz.value=String(z||'').replace(/^->\s*/,'').trim();ia.value=String(f||'').replace(/^->\s*/,'').trim();},'secondary'));
+    d.append(r1,r2);
+  });
+  addTool('Position','Set repeater position on the map',d=>{
     d.style.flexDirection='column';d.style.alignItems='stretch';d.style.gap='10px';
     let row=mk('div');row.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px';
     let la=mk('input'),lo=mk('input');la.placeholder='Latitude';lo.placeholder='Longitude';la.style.width='120px';lo.style.width='120px';
@@ -6572,10 +6587,8 @@ function openRepeaterManage(peer){
       let fLat=Number(lat).toFixed(6),fLon=Number(lon).toFixed(6);
       la.value=fLat;lo.value=fLon;
       if(rMap&&window.L){
-        if(!rPin){
-          rPin=L.marker([fLat,fLon],{draggable:true}).addTo(rMap);
-          rPin.on('dragend',()=>{let c=rPin.getLatLng();setPin(c.lat,c.lng,false);});
-        }else{rPin.setLatLng([fLat,fLon]);}
+        if(!rPin){rPin=L.marker([fLat,fLon],{draggable:true}).addTo(rMap);rPin.on('dragend',()=>{let c=rPin.getLatLng();setPin(c.lat,c.lng,false);});}
+        else{rPin.setLatLng([fLat,fLon]);}
         if(pan)rMap.setView([fLat,fLon],Math.max(rMap.getZoom(),13));
       }
       hint.textContent='Selected pin: '+fLat+', '+fLon+' — click Save to write to repeater.';
@@ -6593,16 +6606,16 @@ function openRepeaterManage(peer){
       }
       setTimeout(()=>{if(rMap)rMap.invalidateSize();},120);
     };
-    const syncFromInputs=()=>{
-      let latVal=parseFloat(la.value),lonVal=parseFloat(lo.value);
-      if(Number.isFinite(latVal)&&Number.isFinite(lonVal)&&(latVal!==0||lonVal!==0))setPin(latVal,lonVal,true);
-    };
+    const syncFromInputs=()=>{let latVal=parseFloat(la.value),lonVal=parseFloat(lo.value);if(Number.isFinite(latVal)&&Number.isFinite(lonVal)&&(latVal!==0||lonVal!==0))setPin(latVal,lonVal,true);};
     la.onchange=syncFromInputs;lo.onchange=syncFromInputs;
     new MutationObserver(()=>{if(!d.hidden)ensureMap();}).observe(d,{attributes:true,attributeFilter:['hidden']});
     row.append(la,lo,btn('Save',async()=>{if(la.value.trim())await run('set lat '+la.value.trim(),true,'Set Latitude');if(lo.value.trim())await run('set lon '+lo.value.trim(),true,'Set Longitude');showToast('Saved','Position updated');}));
     d.append(row,mapBox,hint);
   });
-  addTool('Sync Clock','Updates the node clock',d=>{d.append(btn('Sync Clock Now',async()=>{let r=await run('clock sync',true,'Sync Clock');showToast('Clock',r);}));});
+  addTool('Sync Clock','Updates the repeater clock',d=>{
+    let clkOut=mk('small','Click Check Clock or Sync Clock Now.');clkOut.style.color='#8b9bb4';
+    d.append(btn('Sync Clock Now',async()=>{let r=await run('clock sync',true,'Sync Clock');clkOut.textContent=r;showToast('Clock',r);}),btn('Check Clock',async()=>{let r=await run('clock',true,'Check Clock');clkOut.textContent=r;},'secondary'),clkOut);
+  });
   addTool('Access Control','View, add, or remove user permissions',d=>{
     d.style.flexDirection='column';d.style.alignItems='stretch';
     let addRow=mk('div');addRow.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';
@@ -6610,25 +6623,85 @@ function openRepeaterManage(peer){
     [['0','Guest'],['1','Read-only'],['2','Read-write'],['3','Admin']].forEach(([v,l])=>pm.add(new Option(l,v)));
     let aclList=mk('pre','','mc-cli-out');aclList.style.cssText='min-height:64px;max-height:180px;margin:6px 0 0;font-size:12px';
     aclList.textContent='Click "Load Added Users" to fetch the current ACL from this node.';
-    const refreshAcl=async()=>{
-      aclList.textContent='Fetching ACL from node...';
-      let r=await run('get acl',true,'Load Access Control List');
-      let clean=String(r||'').replace(/^->\s*/,'').trim();
-      aclList.textContent=clean||'No ACL entries returned.';
-    };
-    let applyBtn=btn('Apply',async()=>{
-      if(!pk.value.trim())return;
-      await run(`setperm ${pk.value.trim()} ${pm.value}`,true,'Update Access Control');
-      pk.value='';
-      await refreshAcl();
-    });
-    let loadBtn=btn('↻ Load Added Users',refreshAcl,'secondary');
-    addRow.append(pk,pm,applyBtn,loadBtn);
+    const refreshAcl=async()=>{aclList.textContent='Fetching ACL from node...';let r=await run('get acl',true,'Load Access Control List');aclList.textContent=String(r||'').replace(/^->\s*/,'').trim()||'No ACL entries returned.';};
+    addRow.append(pk,pm,btn('Apply',async()=>{if(!pk.value.trim())return;await run(`setperm ${pk.value.trim()} ${pm.value}`,true,'Update Access Control');pk.value='';await refreshAcl();}),btn('↻ Load Added Users',refreshAcl,'secondary'));
     d.append(addRow,aclList);
   });
   addTool('Admin Password','Set remote management password',d=>{let ap=mk('input');ap.type='password';ap.placeholder='New admin password';d.append(ap,btn('Save',async()=>{if(ap.value.trim()){await run('password '+ap.value.trim(),true,'Update Admin Password');ap.value='';showToast('Saved','Admin password updated');}}));});
-  addTool('Guest Password','Set room access password',d=>{let gp=mk('input');gp.placeholder='Guest password';d.append(gp,btn('Save',async()=>{await run('set guest.password '+gp.value.trim(),true,'Update Guest Password');showToast('Saved','Guest password updated');}));});
-  addTool('Read Only Settings','Turn read only mode on/off',d=>{d.append(btn('Read-Only ON',async()=>{await run('set allow.read.only on',true,'Enable Read-Only Mode');showToast('Saved','Read-only enabled');}),btn('Read-Only OFF',async()=>{await run('set allow.read.only off',true,'Disable Read-Only Mode');showToast('Saved','Read-only disabled');}));});
+  addTool('Guest Password','Set repeater guest password',d=>{let gp=mk('input');gp.placeholder='Guest password';d.append(gp,btn('Save',async()=>{if(gp.value.trim()){await run('set guest.password '+gp.value.trim(),true,'Update Guest Password');showToast('Saved','Guest password updated');}}));});
+  addTool('Change Identity Key','Set repeater private key',d=>{
+    d.style.flexDirection='column';d.style.alignItems='stretch';
+    let r=mk('div');r.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';
+    let ik=mk('input');ik.placeholder='128-char hex Ed25519 private key';ik.style.flex='1';ik.style.minWidth='200px';
+    r.append(ik,btn('View Current',async()=>{let rep=await run('get prv.key',true,'Get Private Key');ik.value=String(rep||'').replace(/^->\s*/,'').trim();},'secondary'),btn('Set Key',async()=>{if(!ik.value.trim())return;if(!confirm('Changing the identity key changes this repeater public ID and requires reboot. Continue?'))return;await run('set prv.key '+ik.value.trim(),true,'Set Identity Key');showToast('Updated','Identity key saved — reboot repeater to apply');}));
+    d.append(r);
+  });
+  addTool('Manage Regions','Configure regions to repeat',d=>{
+    d.style.flexDirection='column';d.style.alignItems='stretch';
+    let r=mk('div');r.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';
+    let rg=mk('input');rg.placeholder='Region name (e.g. #usa or *)';rg.style.flex='1';rg.style.minWidth='170px';
+    let act=mk('select');[['allowf','Allow Flood (allowf)'],['denys','Deny Scope (denys)'],['put','Add Region (put)'],['remove','Remove Region']].forEach(([v,l])=>act.add(new Option(l,v)));
+    let regOut=mk('pre','','mc-cli-out');regOut.style.cssText='min-height:56px;max-height:160px;margin:6px 0 0;font-size:12px';
+    regOut.textContent='Click "List Regions" to view configured flood regions.';
+    const loadReg=async()=>{let rep=await run('region',true,'List Regions');regOut.textContent=String(rep||'').replace(/^->\s*/,'').trim()||'No regions configured.';};
+    r.append(rg,act,btn('Apply & Save',async()=>{if(!rg.value.trim())return;await run(`region ${act.value} ${rg.value.trim()}`,true,'Update Region');await run('region save',true,'Save Regions');await loadReg();}),btn('↻ List Regions',loadReg,'secondary'));
+    d.append(r,regOut);
+  });
+  addTool('Neighbours','View one-hop neighbours',d=>{
+    d.style.flexDirection='column';d.style.alignItems='stretch';
+    let nOut=mk('pre','','mc-cli-out');nOut.style.cssText='min-height:64px;max-height:200px;margin:6px 0 0;font-size:12px';
+    nOut.textContent='Click "Refresh Neighbours" to fetch one-hop neighbours.';
+    d.append(btn('↻ Refresh Neighbours',async()=>{nOut.textContent='Fetching neighbours...';let rep=await run('neighbors',true,'Fetch Neighbours');nOut.textContent=String(rep||'').replace(/^->\s*/,'').trim()||'No neighbours heard yet.';}),nOut);
+  });
+  addTool('Remote Settings','View/edit node settings',d=>{
+    d.style.flexDirection='column';d.style.alignItems='stretch';d.style.gap='8px';
+    let r1=mk('div');r1.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';
+    let af=mk('input');af.placeholder='Airtime factor (af)';af.style.width='145px';
+    let rxd=mk('input');rxd.placeholder='RX delay';rxd.style.width='110px';
+    let txd=mk('input');txd.placeholder='TX delay';txd.style.width='110px';
+    r1.append(af,rxd,txd,btn('Save Delays/AF',async()=>{
+      if(af.value.trim())await run('set af '+af.value.trim(),true,'Set Airtime Factor');
+      if(rxd.value.trim())await run('set rxdelay '+rxd.value.trim(),true,'Set RX Delay');
+      if(txd.value.trim())await run('set txdelay '+txd.value.trim(),true,'Set TX Delay');
+      showToast('Saved','Remote timing settings updated');
+    }),btn('↻ Load',async()=>{
+      let a=await run('get af',true,'Get AF'),rx=await run('get rxdelay',true,'Get RX Delay'),tx=await run('get txdelay',true,'Get TX Delay');
+      af.value=String(a||'').replace(/^->\s*/,'').trim();
+      rxd.value=String(rx||'').replace(/^->\s*/,'').trim();
+      txd.value=String(tx||'').replace(/^->\s*/,'').trim();
+    },'secondary'));
+    let r2=mk('div');r2.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center';
+    r2.append(btn('Read-Only ON',async()=>{await run('set allow.read.only on',true,'Enable Read-Only Mode');showToast('Saved','Read-only enabled');}),btn('Read-Only OFF',async()=>{await run('set allow.read.only off',true,'Disable Read-Only Mode');showToast('Saved','Read-only disabled');}));
+    d.append(r1,r2);
+  });
+  addTool('Repeat Mode','Set repeat mode on or off',d=>{
+    let repSt=mk('small','');repSt.style.color='#8b9bb4';
+    d.append(btn('Repeat ON',async()=>{await run('set repeat on',true,'Enable Repeat Mode');repSt.textContent='Repeat: ON';showToast('Updated','Repeat enabled');}),btn('Repeat OFF',async()=>{await run('set repeat off',true,'Disable Repeat Mode');repSt.textContent='Repeat: OFF';showToast('Updated','Repeat disabled');}),btn('Check Status',async()=>{let r=await run('get repeat',true,'Check Repeat Mode');repSt.textContent='Current: '+r;},'secondary'),repSt);
+  });
+  addTool('Telemetry','Sensor and device telemetry',d=>{
+    d.style.flexDirection='column';d.style.alignItems='stretch';
+    let tOut=mk('pre','','mc-cli-out');tOut.style.cssText='min-height:72px;max-height:220px;margin:6px 0 0;font-size:12px';
+    tOut.textContent='Click "Refresh Telemetry" to fetch battery, radio stats, and packet counters.';
+    d.append(btn('↻ Refresh Telemetry',async()=>{
+      tOut.textContent='Fetching telemetry & stats...';
+      let c=await run('stats-core',true,'Core Stats'),r=await run('stats-radio',true,'Radio Stats'),pk=await run('stats-packets',true,'Packet Stats');
+      tOut.textContent=[c,r,pk].filter(Boolean).join('\n');
+    }),tOut);
+  });
+  addTool('Reboot','Reboot the repeater',d=>{
+    d.append(btn('Reboot Repeater Now',async()=>{
+      if(!confirm('Reboot this repeater now? Note: RTC clock resets on reboot.'))return;
+      await run('reboot',true,'Reboot Repeater');
+      showToast('Rebooting','Reboot command sent');
+    }));
+  });
+  addTool('Version','See repeater firmware version',d=>{
+    let vOut=mk('small','Click Check Version to read firmware & board info.');vOut.style.color='#8b9bb4';
+    d.append(btn('Check Version',async()=>{
+      let v=await run('ver',true,'Firmware Version'),b=await run('board',true,'Hardware Board');
+      vOut.textContent=`Firmware: ${String(v||'').replace(/^->\s*/,'')} · Board: ${String(b||'').replace(/^->\s*/,'')}`;
+    }),vOut);
+  });
   vSet.append(cPub,cRad,cTools);
   let nav=mk('div','','mc-admin-nav');
   let nSt=btn('ⓘ Status',()=>sw('st')),nCl=btn('>_ Command Line',()=>sw('cl'),'active'),nSe=btn('⚙ Settings',()=>sw('se'));
