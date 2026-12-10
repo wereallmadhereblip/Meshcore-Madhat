@@ -4055,6 +4055,8 @@ def _sync_contacts_to_livemap():
 def _publish_mqtt_bridge_status():
     mb = _get_mqtt_bridge_cfg()
     oid, oname, lat, lon = _resolve_gateway_meta()
+    if not oid or oid == "madhat-gateway":
+        return False
     payload = {
         "status": "online" if (app_state.get("is_connected") or app_state.get("connected")) else "offline",
         "origin": oname,
@@ -6559,7 +6561,47 @@ function openRepeaterManage(peer){
   addTool('Advert','Send a flood advert',d=>{d.append(btn('Send Flood Advert',async()=>{await run('advert',true,'Send Flood Advert');showToast('Sent','Flood advert sent');}),btn('Zero-Hop Advert',async()=>{await run('advert.zerohop',true,'Zero-Hop Advert');showToast('Sent','Zero-hop advert sent');}));});
   addTool('Repeat Mode','Enable or disable packet repeating',d=>{d.append(btn('Repeat ON',async()=>{await run('set repeat on',true,'Enable Repeat Mode');showToast('Updated','Repeat enabled');}),btn('Repeat OFF',async()=>{await run('set repeat off',true,'Disable Repeat Mode');showToast('Updated','Repeat disabled');}));});
   addTool('Advert Intervals','Set auto advert intervals',d=>{let ia=mk('input');ia.placeholder='Flood hrs (3-168)';ia.style.width='140px';d.append(ia,btn('Save',async()=>{if(ia.value.trim())await run('set flood.advert.interval '+ia.value.trim(),true,'Update Advert Interval');showToast('Saved','Interval updated');}));});
-  addTool('Position','Set node position on the map',d=>{let la=mk('input'),lo=mk('input');la.placeholder='Latitude';lo.placeholder='Longitude';la.style.width='110px';lo.style.width='110px';d.append(la,lo,btn('Save',async()=>{if(la.value.trim())await run('set lat '+la.value.trim(),true,'Set Latitude');if(lo.value.trim())await run('set lon '+lo.value.trim(),true,'Set Longitude');showToast('Saved','Position updated');}));});
+  addTool('Position','Set node position on the map',d=>{
+    d.style.flexDirection='column';d.style.alignItems='stretch';d.style.gap='10px';
+    let row=mk('div');row.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px';
+    let la=mk('input'),lo=mk('input');la.placeholder='Latitude';lo.placeholder='Longitude';la.style.width='120px';lo.style.width='120px';
+    let mapBox=mk('div');mapBox.style.cssText='width:100%;height:260px;border-radius:8px;border:1px solid #2b3545;overflow:hidden;background:#0e131b';
+    let hint=mk('small','Click on the map or drag the pin to set coordinates, then click Save.');hint.style.color='#8b9bb4';
+    let rMap=null,rPin=null;
+    const setPin=(lat,lon,pan)=>{
+      let fLat=Number(lat).toFixed(6),fLon=Number(lon).toFixed(6);
+      la.value=fLat;lo.value=fLon;
+      if(rMap&&window.L){
+        if(!rPin){
+          rPin=L.marker([fLat,fLon],{draggable:true}).addTo(rMap);
+          rPin.on('dragend',()=>{let c=rPin.getLatLng();setPin(c.lat,c.lng,false);});
+        }else{rPin.setLatLng([fLat,fLon]);}
+        if(pan)rMap.setView([fLat,fLon],Math.max(rMap.getZoom(),13));
+      }
+      hint.textContent='Selected pin: '+fLat+', '+fLon+' — click Save to write to repeater.';
+    };
+    const ensureMap=()=>{
+      if(!window.L)return;
+      let latVal=parseFloat(la.value),lonVal=parseFloat(lo.value);
+      let hasCoords=Number.isFinite(latVal)&&Number.isFinite(lonVal)&&(latVal!==0||lonVal!==0);
+      let sLat=hasCoords?latVal:39.8283,sLon=hasCoords?lonVal:-98.5795,sZoom=hasCoords?13:4;
+      if(!rMap){
+        rMap=L.map(mapBox,{zoomControl:true}).setView([sLat,sLon],sZoom);
+        L.tileLayer('/tiles/osm/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(rMap);
+        rMap.on('click',e=>setPin(e.latlng.lat,e.latlng.lng,false));
+        if(hasCoords)setPin(sLat,sLon,false);
+      }
+      setTimeout(()=>{if(rMap)rMap.invalidateSize();},120);
+    };
+    const syncFromInputs=()=>{
+      let latVal=parseFloat(la.value),lonVal=parseFloat(lo.value);
+      if(Number.isFinite(latVal)&&Number.isFinite(lonVal)&&(latVal!==0||lonVal!==0))setPin(latVal,lonVal,true);
+    };
+    la.onchange=syncFromInputs;lo.onchange=syncFromInputs;
+    new MutationObserver(()=>{if(!d.hidden)ensureMap();}).observe(d,{attributes:true,attributeFilter:['hidden']});
+    row.append(la,lo,btn('Save',async()=>{if(la.value.trim())await run('set lat '+la.value.trim(),true,'Set Latitude');if(lo.value.trim())await run('set lon '+lo.value.trim(),true,'Set Longitude');showToast('Saved','Position updated');}));
+    d.append(row,mapBox,hint);
+  });
   addTool('Sync Clock','Updates the node clock',d=>{d.append(btn('Sync Clock Now',async()=>{let r=await run('clock sync',true,'Sync Clock');showToast('Clock',r);}));});
   addTool('Access Control','View, add, or remove user permissions',d=>{
     d.style.flexDirection='column';d.style.alignItems='stretch';
