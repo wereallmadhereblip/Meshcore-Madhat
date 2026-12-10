@@ -7324,73 +7324,119 @@ function formatRepeater2Byte(repeater){
   return {name,hash2,label:hash2?`${name} [${hash2}]`:name};
 }
 function showPaths(message,sender){
-  let outgoing=message.direction==='outgoing',heardList=Array.isArray(message.heard_repeaters)?message.heard_repeaters:[],heardCount=Number(message.heard);
-  let heardSummary=heardList.length?heardList.map(r=>formatRepeater2Byte(r).label).join(', '):(Number.isInteger(heardCount)&&heardCount>0?String(heardCount):'None reported');
-  let rows=outgoing?[['Sent',fmtTime(message.timestamp)||'Unknown'],['Status',message.status?message.status.charAt(0).toUpperCase()+message.status.slice(1):'Sent'],['Repeaters heard',heardSummary]]:[['Sender',sender||'Unknown'],['Received',fmtTime(message.timestamp)||'Unknown'],['Hops',Number.isInteger(message.path_len)?(message.path_len===0?'Direct (0 hops)':message.path_len+' hop'+(message.path_len===1?'':'s')):'Not reported'],['Signal (SNR)',typeof message.snr==='number'?message.snr.toFixed(2)+' dB':'Not reported']];
-  let box=document.createElement('div');box.className='sheet-paths';
-  let listPane=document.createElement('div');listPane.style.cssText='display:flex;flex-direction:column;gap:8px';
-  let mapPane=document.createElement('div');mapPane.hidden=true;mapPane.style.cssText='display:flex;flex-direction:column;gap:8px';
-  let mapBox=document.createElement('div');mapBox.style.cssText='width:100%;height:260px;border-radius:10px;border:1px solid #2b3545;overflow:hidden;background:#0e131b';
-  let mapHint=document.createElement('div');mapHint.className='muted';mapHint.style.fontSize='12px';
-  mapPane.append(mapBox,mapHint);
-  for(let [label,value] of rows){let row=document.createElement('div'),a=document.createElement('span'),b=document.createElement('strong');a.textContent=label;b.textContent=value;row.append(a,b);listPane.append(row)}
+  document.getElementById('mc-path-overlay')?.remove();
+  if(typeof close==='function')close();
+  let outgoing=message.direction==='outgoing';
+  let heardList=Array.isArray(message.heard_repeaters)?message.heard_repeaters:[];
   let nodes=Array.isArray(message.path_nodes)?message.path_nodes:[];
-  let peerObj=(typeof mapNodes!=='undefined'?mapNodes:[]).find(p=>String(p.name||'').trim().toLowerCase()===String(sender||'').trim().toLowerCase()||String(p.id)===String(sender||''));
+  let all=(typeof mapNodes!=='undefined'?mapNodes:[]);
+  let peerObj=all.find(x=>String(x.name||'').trim().toLowerCase()===String(sender||'').trim().toLowerCase()||String(x.id)===String(sender||''));
+  let hopCount=outgoing?heardList.length:(Number.isInteger(message.path_len)?message.path_len:nodes.length);
+  let mk=(tag,txt,cls)=>{let e=document.createElement(tag);if(txt)e.textContent=txt;if(cls)e.className=cls;return e;};
+  let ov=mk('div','','mc-overlay');ov.id='mc-path-overlay';
+  ov.style.cssText='position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(6,10,16,.76);backdrop-filter:blur(3px);padding:14px';
+  ov.onclick=e=>{if(e.target===ov)ov.remove();};
+  let card=mk('div');card.style.cssText='width:min(760px,96vw);height:min(640px,90vh);background:#0f172a;border:1px solid #2b3545;border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.7);display:flex;flex-direction:column;overflow:hidden;color:#e2e8f0';
+  let top=mk('div');top.style.cssText='display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#111827;border-bottom:1px solid #1e293b;flex-shrink:0';
+  let left=mk('div');left.style.cssText='display:flex;align-items:center;gap:12px';
+  let back=mk('button','←','secondary');back.type='button';back.style.cssText='width:auto;padding:6px 12px';back.onclick=()=>ov.remove();
+  let tbox=mk('div');
+  let subStr=outgoing?(heardList.length+' repeater'+(heardList.length===1?'':'s')+' heard'):((hopCount===0?'Direct (0 hops)':hopCount+' hop'+(hopCount===1?'':'s'))+(typeof message.snr==='number'?' · SNR '+message.snr.toFixed(2)+' dB':''));
+  tbox.append(mk('h3','View Path'),mk('small',subStr));
+  tbox.firstChild.style.margin='0';tbox.lastChild.style.color='#8b9bb4';
+  left.append(back,tbox);top.append(left);
+  let listPane=mk('div');listPane.style.cssText='flex:1;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:8px';
+  const addHopRow=(badgeTxt,badgeBg,titleTxt,subTxt,rightTxt='')=>{
+    let r=mk('div');r.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;background:#111827;border:1px solid #1e293b;border-radius:10px';
+    let L=mk('div');L.style.cssText='display:flex;align-items:center;gap:12px;min-width:0';
+    let b=mk('div',badgeTxt);b.style.cssText=`width:34px;height:34px;border-radius:50%;background:${badgeBg};color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0`;
+    let info=mk('div');info.style.minWidth='0';
+    let tt=mk('div',titleTxt);tt.style.cssText='font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    let st=mk('div',subTxt);st.style.cssText='font-size:12px;color:#8b9bb4';
+    info.append(tt,st);L.append(b,info);r.append(L);
+    if(rightTxt){let rt=mk('small',rightTxt);rt.style.cssText='color:#4ade80;font-weight:600;flex-shrink:0';r.append(rt);}
+    listPane.append(r);
+  };
+  let selfName=document.getElementById('device-name')?.value?.trim()||'You';
   if(outgoing){
-    for(let repeater of heardList){let info=formatRepeater2Byte(repeater),row=document.createElement('div'),a=document.createElement('span'),b=document.createElement('strong');a.textContent='['+info.hash2+']';b.textContent=info.name;row.append(a,b);listPane.append(row)}
-    if(!heardList.length){let note=document.createElement('div');note.className='muted';note.textContent=message.status==='failed'?'No repeater or acknowledgement was heard for this message.':'No repeaters have been heard yet. Check again in a few seconds.';listPane.append(note)}
+    addHopRow(selfName.slice(0,1).toUpperCase(),'#a855f7',selfName,'Sent the message · '+(fmtTime(message.timestamp)||''),message.status||'Sent');
+    heardList.forEach((rep,idx)=>{
+      let info=formatRepeater2Byte(rep);
+      addHopRow((info.hash2||String(idx+1)).slice(0,2).toUpperCase(),'#0284c7',info.name,`${info.hash2?'['+info.hash2+'] · ':''}Heard outgoing transmission`);
+    });
+    if(!heardList.length)addHopRow('!','#334155','No repeaters heard yet',message.status==='failed'?'No repeater or acknowledgement was heard.':'Check again in a few seconds.');
   }else{
-    if(nodes.length){let route=document.createElement('div');route.className='muted';route.style.display='block';route.textContent='Route: '+[sender||'Sender',...nodes.map(n=>(n.name||'Unknown repeater')+' ('+n.hash+')'),'You'].join(' → ');listPane.append(route)}
-    else{let note=document.createElement('div');note.className='muted';note.textContent=message.path_len===0?'Received directly, no repeaters in the path.':'The radio did not report the repeaters for this message.';listPane.append(note)}
-    if(peerObj&&Number(peerObj.hops)>0&&peerObj.out_path){let outRow=document.createElement('div'),oa=document.createElement('span'),ob=document.createElement('strong');oa.textContent='Configured Outbound Path';ob.textContent=peerObj.hops+' hop'+(Number(peerObj.hops)===1?'':'s')+' ('+String(peerObj.out_path).toUpperCase()+')';outRow.append(oa,ob);listPane.append(outRow)}
+    let sName=sender||'Unknown Sender';
+    addHopRow(sName.slice(0,1).toUpperCase(),'#a855f7',sName,'Sent the message · '+(fmtTime(message.timestamp)||''));
+    nodes.forEach((n,idx)=>{
+      let h=String(n.hash||'').toUpperCase();
+      let rName=n.name||`<Unknown Repeater ${h.toLowerCase()}>`;
+      addHopRow(h.slice(0,2)||String(idx+1),'#0284c7',rName,`Hop ${idx+1} · Repeated the message${h?' ['+h+']':''}`);
+    });
+    addHopRow(selfName.slice(0,1).toUpperCase(),'#16a34a',selfName,'You received the message',typeof message.snr==='number'?message.snr.toFixed(2)+' dB':'');
   }
-  let tabs=document.createElement('div');tabs.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid #2b3545';
-  let btnList=document.createElement('button');btnList.type='button';btnList.textContent='☰ List View';
-  let btnMap=document.createElement('button');btnMap.type='button';btnMap.textContent='🗺 Map View';btnMap.className='secondary';
+  let mapPane=mk('div');mapPane.hidden=true;mapPane.style.cssText='flex:1;position:relative;min-height:320px;background:#0e131b';
+  let mapBox=mk('div');mapBox.style.cssText='position:absolute;inset:0;width:100%;height:100%';
+  let warnBox=mk('div');warnBox.style.cssText='position:absolute;top:10px;left:10px;z-index:1000;display:flex;flex-direction:column;gap:4px;pointer-events:none';
+  mapPane.append(mapBox,warnBox);
+  let tabs=mk('div');tabs.style.cssText='display:grid;grid-template-columns:1fr 1fr;background:#111827;border-top:1px solid #1e293b;flex-shrink:0';
+  let btnList=mk('button','☰ List View');btnList.type='button';btnList.style.cssText='border:0;border-radius:0;padding:12px;font-weight:600;background:#1e293b;color:#38bdf8';
+  let btnMap=mk('button','🗺 Map View');btnMap.type='button';btnMap.style.cssText='border:0;border-radius:0;padding:12px;font-weight:600;background:transparent;color:#94a3b8';
   let pMap=null;
   const renderPathMap=()=>{
-    if(!window.L){mapHint.textContent='Map library unavailable.';return;}
-    let all=(typeof mapNodes!=='undefined'?mapNodes:[]);
-    let selfLat=Number(document.getElementById('advert-lat')?.value||0),selfLon=Number(document.getElementById('advert-lon')?.value||0);
+    if(!window.L)return;
+    let selfLat=Number(gatewayTelemetry?.latitude ?? document.getElementById('advert-lat')?.value ?? 0);
+    let selfLon=Number(gatewayTelemetry?.longitude ?? document.getElementById('advert-lon')?.value ?? 0);
     let hasSelf=Number.isFinite(selfLat)&&Number.isFinite(selfLon)&&(selfLat!==0||selfLon!==0);
-    let pts=[];
-    const validPt=p=>p&&Number.isFinite(Number(p.lat))&&Number.isFinite(Number(p.lon))&&(Number(p.lat)!==0||Number(p.lon)!==0);
+    const getCoords=m=>{
+      if(!m)return null;
+      let la=Number(m.latitude??m.lat),lo=Number(m.longitude??m.lon);
+      return (Number.isFinite(la)&&Number.isFinite(lo)&&(la!==0||lo!==0))?[la,lo]:null;
+    };
+    let pts=[],missingCount=0,senderMissing=false;
     if(outgoing){
-      if(hasSelf)pts.push({lat:selfLat,lon:selfLon,label:'You (Sender)',color:'#a855f7'});
+      if(hasSelf)pts.push({lat:selfLat,lon:selfLon,label:selfName,color:'#a855f7'});else senderMissing=true;
       for(let r of heardList){
         let info=formatRepeater2Byte(r);
         let m=all.find(x=>String(x.name||'').trim().toLowerCase()===info.name.trim().toLowerCase()||String(x.public_key||x.id||'').toLowerCase().startsWith(String(info.hash2||'').toLowerCase()));
-        if(validPt(m))pts.push({lat:Number(m.lat),lon:Number(m.lon),label:'Repeater: '+info.label,color:'#38bdf8'});
+        let c=getCoords(m);
+        if(c)pts.push({lat:c[0],lon:c[1],label:info.name,color:'#38bdf8'});else missingCount++;
       }
-      if(validPt(peerObj))pts.push({lat:Number(peerObj.lat),lon:Number(peerObj.lon),label:peerObj.name||'Recipient',color:'#22c55e'});
+      let rc=getCoords(peerObj);if(rc)pts.push({lat:rc[0],lon:rc[1],label:peerObj.name||'Recipient',color:'#22c55e'});
     }else{
-      if(validPt(peerObj))pts.push({lat:Number(peerObj.lat),lon:Number(peerObj.lon),label:(sender||'Sender')+' (Sender)',color:'#a855f7'});
+      let sc=getCoords(peerObj);
+      if(sc)pts.push({lat:sc[0],lon:sc[1],label:sender||'Sender',color:'#a855f7'});else senderMissing=true;
       for(let n of nodes){
         let h=String(n.hash||'').toLowerCase();
         let m=all.find(x=>(n.name&&String(x.name||'').trim().toLowerCase()===String(n.name).trim().toLowerCase())||(h&&String(x.public_key||x.id||'').toLowerCase().startsWith(h)));
-        if(validPt(m))pts.push({lat:Number(m.lat),lon:Number(m.lon),label:'Hop: '+(n.name||n.hash),color:'#38bdf8'});
+        let c=getCoords(m);
+        if(c)pts.push({lat:c[0],lon:c[1],label:n.name||h,color:'#38bdf8'});else missingCount++;
       }
-      if(hasSelf)pts.push({lat:selfLat,lon:selfLon,label:'You (Received)',color:'#22c55e'});
+      if(hasSelf)pts.push({lat:selfLat,lon:selfLon,label:selfName,color:'#22c55e'});
     }
     if(!pMap){
-      pMap=L.map(mapBox,{zoomControl:true}).setView(pts.length?[pts[0].lat,pts[0].lon]:[39.8283,-98.5795],pts.length?11:4);
+      warnBox.replaceChildren();
+      const addWarn=txt=>{let w=mk('div','ⓘ '+txt);w.style.cssText='background:rgba(15,23,42,.9);color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:3px 8px;font-size:11px';warnBox.append(w);};
+      if(senderMissing)addWarn('Sender position is unknown');
+      if(missingCount>0)addWarn('Some nodes are missing position');
+      pMap=L.map(mapBox,{zoomControl:true}).setView(pts.length?[pts[0].lat,pts[0].lon]:[41.73,-72.91],pts.length?12:5);
       L.tileLayer('/tiles/osm/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(pMap);
       if(pts.length){
         let latlngs=pts.map(pt=>[pt.lat,pt.lon]);
-        pts.forEach(pt=>L.circleMarker([pt.lat,pt.lon],{radius:8,color:'#0f172a',weight:2,fillColor:pt.color,fillOpacity:0.95}).bindPopup(pt.label).addTo(pMap));
+        pts.forEach(pt=>{
+          let nm=String(pt.label).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+          let ic=L.divIcon({className:'',html:`<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%)"><div style="width:22px;height:22px;border-radius:50%;background:${pt.color};border:2px solid #0f172a;box-shadow:0 2px 6px rgba(0,0,0,.6)"></div><span style="background:rgba(15,23,42,.92);color:#f1f5f9;border:1px solid #334155;border-radius:5px;padding:1px 6px;font-size:11px;font-weight:600;white-space:nowrap;margin-top:3px">${nm}</span></div>`,iconSize:[0,0],iconAnchor:[0,0]});
+          L.marker([pt.lat,pt.lon],{icon:ic}).addTo(pMap);
+        });
         if(latlngs.length>1)L.polyline(latlngs,{color:'#38bdf8',weight:3,dashArray:'6,6'}).addTo(pMap);
-        pMap.fitBounds(L.latLngBounds(latlngs).pad(0.25),{maxZoom:13});
-        mapHint.textContent='Plotted '+pts.length+' path node(s) with GPS coordinates.';
-      }else{
-        mapHint.textContent='No GPS coordinates saved yet for the nodes in this path.';
+        pMap.fitBounds(L.latLngBounds(latlngs).pad(0.35),{maxZoom:13});
       }
     }
     setTimeout(()=>{if(pMap)pMap.invalidateSize();},120);
   };
-  btnList.onclick=()=>{listPane.hidden=false;mapPane.hidden=true;btnList.classList.remove('secondary');btnMap.classList.add('secondary');};
-  btnMap.onclick=()=>{listPane.hidden=true;mapPane.hidden=false;btnMap.classList.remove('secondary');btnList.classList.add('secondary');renderPathMap();};
-  box.append(listPane,mapPane,tabs);tabs.append(btnList,btnMap);
-  sheet.querySelector('.sheet-paths')?.remove();sheet.append(box);
+  btnList.onclick=()=>{listPane.hidden=false;mapPane.hidden=true;btnList.style.background='#1e293b';btnList.style.color='#38bdf8';btnMap.style.background='transparent';btnMap.style.color='#94a3b8';};
+  btnMap.onclick=()=>{listPane.hidden=true;mapPane.hidden=false;btnMap.style.background='#1e293b';btnMap.style.color='#38bdf8';btnList.style.background='transparent';btnList.style.color='#94a3b8';renderPathMap();};
+  tabs.append(btnList,btnMap);card.append(top,listPane,mapPane,tabs);ov.append(card);document.body.append(ov);
 }
 window.openNodeActions=function(peer){
   window.openMessageActions('node',String(peer.id),{text:String(peer.name||peer.id)+' \u00b7 '+peerTypeLabel(peer.type),direction:'incoming'},'',[],peer);
