@@ -8554,11 +8554,15 @@ async def manage_contact_handler(request):
                             await asyncio.sleep(0.6)
                         except Exception:
                             pass
-                    result = await commands._send_login_raw(contact, password)
+                    raw_sig = inspect.signature(commands._send_login_raw)
+                    if "dst_type" in raw_sig.parameters:
+                        result = await asyncio.wait_for(commands._send_login_raw(contact, password, dst_type=peer_type), timeout=8.0)
+                    else:
+                        result = await asyncio.wait_for(commands._send_login_raw(contact, password), timeout=8.0)
                     if result is None or result.type == EventType.ERROR:
                         event = result
                     else:
-                        wait_sec = max(10.0, (result.payload.get("suggested_timeout", 0) / 800.0) if isinstance(result.payload, dict) else 10.0)
+                        wait_sec = max(8.0, min(14.0, (result.payload.get("suggested_timeout", 0) / 800.0) if isinstance(result.payload, dict) else 8.0))
                         t_ok = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(EventType.LOGIN_SUCCESS, timeout=wait_sec))
                         t_fail = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(EventType.LOGIN_FAILED, timeout=wait_sec))
                         done, pending = await asyncio.wait({t_ok, t_fail}, return_when=asyncio.FIRST_COMPLETED)
