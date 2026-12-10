@@ -3739,9 +3739,6 @@ async def handle_incoming_message(event):
             nodes = path_nodes(contact.get("out_path"), contact["out_path_len"])
             if nodes:
                 info["path_nodes"] = nodes
-    add_chat_message("node", resolved_sender, "incoming", text, info)
-    record_trace_event("direct", "inbound", resolved_sender)
-    log_to_dash(f"Received DM from {sender}: {text}")
 
     _entry = app_state["contacts"].get(resolved_sender)
     _contact = _entry.get("contact", _entry) if isinstance(_entry, dict) else {}
@@ -3774,6 +3771,12 @@ async def handle_incoming_message(event):
                 room_sender = _cand
             if _rest:
                 query_text = _rest
+        if room_sender:
+            info["sender_name"] = room_sender
+
+    add_chat_message("node", resolved_sender, "incoming", text, info)
+    record_trace_event("direct", "inbound", resolved_sender)
+    log_to_dash(f"Received DM from {room_sender or sender}: {text}")
 
     if not _is_bot_reply_allowed("room" if _is_room else "node", resolved_sender):
         return
