@@ -6328,8 +6328,7 @@ async function ensureRoomSession(peer){
     let r=await fetch('/api/contacts/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:id,action:'login',password:pw})});
     let d=await r.json();
     if(!r.ok||!d.ok){
-      authenticatedRooms.delete(id);
-      saveAuthenticatedRooms();
+            saveAuthenticatedRooms();
       promptRoomChatLogin(peer);
     }
   }catch(e){}
@@ -6425,7 +6424,7 @@ function promptRoomChatLogin(peer){
   card.append(closeX,lockWrap,title,sub,pwWrap,remRow,err,loginBtn,divider,guestNote,guestBtn);
   ov.append(card);document.body.append(ov);pw.focus();
 }
-function selectConversation(type,id){let normalized=String(id);if(type==='node'){let peer=mapNodes.find(item=>String(item.id)===normalized)||{id:normalized},repeater=Number(peer.type)===2,isRoom=Number(peer.type)===3,form=document.querySelector('#nodes-view .chat-panel form'),input=document.getElementById('node-message');if(manageNodeId&&manageNodeId!==normalized)closeRepeaterManage();selectedNodeId=normalized;document.getElementById('node-chat-title').textContent=peer.name||normalized;document.getElementById('node-chat-detail').textContent=repeater?'Direct messages are not supported for repeater nodes.':peerSummary(peer);document.getElementById('node-send').disabled=repeater;input.disabled=repeater;form.hidden=repeater;updateConversationMenu('node',peer);renderConversationTargets('node');history('node',normalized,'node-chat-history',true);applyRoomLockState(peer);if(isRoom){if(!authenticatedRooms.has(normalized))promptRoomChatLogin(peer);else ensureRoomSession(peer);}}else{let channel=meshChannels.find(item=>String(item.id)===normalized)||{id:normalized};selectedChannelId=normalized;document.getElementById('channel-chat-title').textContent=channel.name||'Channel '+normalized;document.getElementById('channel-chat-detail').textContent='Channel '+normalized;document.getElementById('channel-send').disabled=false;updateConversationMenu('channel',channel);renderConversationTargets('channel');history('channel',normalized,'channel-chat-history',true)}}
+function selectConversation(type,id){let normalized=String(id);if(type==='node'){let peer=mapNodes.find(item=>String(item.id)===normalized)||{id:normalized},repeater=Number(peer.type)===2,isRoom=Number(peer.type)===3,form=document.querySelector('#nodes-view .chat-panel form'),input=document.getElementById('node-message');if(manageNodeId&&manageNodeId!==normalized)closeRepeaterManage();selectedNodeId=normalized;document.getElementById('node-chat-title').textContent=peer.name||normalized;document.getElementById('node-chat-detail').textContent=repeater?'Direct messages are not supported for repeater nodes.':peerSummary(peer);document.getElementById('node-send').disabled=repeater;input.disabled=repeater;form.hidden=repeater;updateConversationMenu('node',peer);renderConversationTargets('node');history('node',normalized,'node-chat-history',true);applyRoomLockState(peer);if(isRoom){if(peer.room_authenticated&&!authenticatedRooms.has(normalized)){authenticatedRooms.add(normalized);saveAuthenticatedRooms();applyRoomLockState(peer);}if(!authenticatedRooms.has(normalized))promptRoomChatLogin(peer);else ensureRoomSession(peer);}}else{let channel=meshChannels.find(item=>String(item.id)===normalized)||{id:normalized};selectedChannelId=normalized;document.getElementById('channel-chat-title').textContent=channel.name||'Channel '+normalized;document.getElementById('channel-chat-detail').textContent='Channel '+normalized;document.getElementById('channel-send').disabled=false;updateConversationMenu('channel',channel);renderConversationTargets('channel');history('channel',normalized,'channel-chat-history',true)}}
 let incomingAdvertSignature='';
 function renderAnalyzerStats(){let located=mapNodes.filter(peer=>Number.isFinite(peer.latitude)&&Number.isFinite(peer.longitude)).length;document.getElementById('analyzer-nodes').textContent=String(mapNodes.length);document.getElementById('analyzer-channels').textContent=String(meshChannels.length);document.getElementById('analyzer-located').textContent=String(located)}
 function advertAgeLabel(timestamp){let advertTime=Number(timestamp);if(!Number.isFinite(advertTime)||advertTime<=0)return 'Time unavailable';let elapsed=Math.max(0,Math.floor(Date.now()/1000-advertTime));if(elapsed<60)return 'Less than 1 min ago';if(elapsed<3600)return Math.floor(elapsed/60)+' min ago';if(elapsed<86400)return Math.floor(elapsed/3600)+' hr ago';return Math.floor(elapsed/86400)+' days ago'}
@@ -6498,7 +6497,7 @@ function openRepeaterManage(peer){
     }
     return rep;
   };
-  let closeOverlay=()=>{if(authed)repeaterApi({target:id,action:'logout'}).catch(()=>{});overlay.remove();manageNodeId='';};
+  let closeOverlay=()=>{if(authed&&!isRoom)repeaterApi({target:id,action:'logout'}).catch(()=>{});overlay.remove();manageNodeId='';};
   let top=mk('div','','mc-admin-top'),left=mk('div','','mc-admin-title');
   let back=btn('←',closeOverlay,'secondary');
   let hTitle=mk('h3',isRoom?'Room Login':'Repeater Login');
@@ -6536,7 +6535,12 @@ function openRepeaterManage(peer){
   let eyeBtn=btn('👁',()=>{pw.type=pw.type==='password'?'text':'password';});
   eyeBtn.style.cssText='position:absolute;right:4px;width:auto;padding:4px 8px;background:transparent;border:0;color:#8b9bb4';
   pwRow.append(pw,eyeBtn);
-  let guestBtn=btn('View Status as Guest',()=>{
+  let guestBtn=btn(isRoom?'Resume Active Room Session':'View Status as Guest',()=>{
+    if(isRoom){
+      authed=true;hTitle.textContent='Room Admin';statusBadge.textContent='Active Session';
+      loginStage.hidden=true;nav.hidden=false;sw('se');unlockables.forEach(e=>e.disabled=false);
+      return;
+    }
     statusBadge.textContent='Guest';
     loginStage.hidden=true;nav.hidden=false;sw('st');
   });
