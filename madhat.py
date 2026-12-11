@@ -6066,7 +6066,7 @@ function renderLmMyNodes(){
     if(pk)liveByPk.set(pk,n);
   }
   let edges=lmFeedData.history_edges||[];
-  let saved=(typeof mapNodes!=='undefined'?mapNodes:[]);
+  let saved=(lmFeedData.saved_nodes&&lmFeedData.saved_nodes.length)?lmFeedData.saved_nodes:(typeof mapNodes!=='undefined'?mapNodes:[]);
   box.replaceChildren();
   let sumEl=document.getElementById('lm-watch-summary');if(sumEl)sumEl.textContent=`Watching ${watchedNodes.size} node(s)`;
   if(!saved.length){let e=document.createElement('p');e.className='map-empty';e.textContent='No saved nodes found yet.';box.appendChild(e);return;}
@@ -8740,14 +8740,29 @@ async def livemap_feed_handler(request):
         asyncio.to_thread(_fetch_json, "/api/nodes"),
         asyncio.to_thread(_fetch_json, "/debug/last"),
     )
+    saved_nodes = []
+    for cid, entry in list(app_state.get("contacts", {}).items()):
+        c = entry.get("contact", entry) if isinstance(entry, dict) else {}
+        pk = str(c.get("public_key") or cid).lower()
+        saved_nodes.append({
+            "id": str(cid),
+            "public_key": pk,
+            "name": display_name(cid, entry),
+            "type": int(c.get("type") or 0),
+            "last_advert": float(entry.get("last_advert") or c.get("last_advert") or 0) if isinstance(entry, dict) else 0,
+            "lat": c.get("adv_lat") or c.get("latitude"),
+            "lon": c.get("adv_lon") or c.get("longitude"),
+        })
     ch_msgs = []
+    rx_items = list(dbg_res.get("items") or [])
     for k, msgs in list(chat_history.items()):
-        if str(k).startswith("channel:"):
-            cid = str(k).split(":", 1)[1]
-            cname = display_name(cid, app_state["channels"].get(cid))
-            for m in msgs[-30:]:
+        is_ch = str(k).startswith("channel:")
+        target_id = str(k).split(":", 1)[1] if ":" in str(k) else str(k)
+        label = display_name(target_id, app_state["channels"].get(target_id)) if is_ch else display_name(target_id, app_state["contacts"].get(target_id))
+        for m in msgs[-30:]:
+            if is_ch:
                 ch_msgs.append({
-                    "channel": cname,
+                    "channel": label,
                     "text": m.get("text", ""),
                     "timestamp": m.get("timestamp", ""),
                     "sort_timestamp": m.get("sort_timestamp", 0),
@@ -8755,13 +8770,38 @@ async def livemap_feed_handler(request):
                     "snr": m.get("snr"),
                     "source": "Local Radio",
                 })
+            if m.get("direction") == "incoming":
+                rx_items.append({
+                    "timestamp": m.get("timestamp", ""),
+                    "sort_timestamp": m.get("sort_timestamp", 0),
+                    "packet_type": f"CHANNEL #{label}" if is_ch else f"DM/ROOM {label}",
+                    "observer": "Nerd Room (Local)",
+                    "summary": f"{m.get('sender_name') or label}: {m.get('text', '')} (hops={m.get('path_len', '?')}, SNR={m.get('snr', '?')})",
+                })
+    for ev in list(app_state.get("trace_events") or [])[-60:]:
+        rx_items.append({
+            "timestamp": ev.get("timestamp", ""),
+            "sort_timestamp": ev.get("sort_timestamp", 0),
+            "packet_type": str(ev.get("kind") or "RF").upper(),
+            "observer": ev.get("direction", "inbound"),
+            "summary": f"{ev.get('peer') or ev.get('target') or 'Packet'} · {ev.get('detail') or ev.get('route') or ''}",
+        })
+    for rt in (snap.get("routes") or [])[:40]:
+        rx_items.append({
+            "timestamp": "",
+            "packet_type": "MQTT ROUTE",
+            "observer": rt.get("observer_name") or rt.get("observer") or "CoreScope",
+            "summary": f"{rt.get('from_name') or rt.get('from') or '?'} -> {rt.get('to_name') or rt.get('to') or '?'}",
+        })
     ch_msgs.sort(key=lambda x: float(x.get("sort_timestamp") or 0), reverse=True)
+    rx_items.sort(key=lambda x: float(x.get("sort_timestamp") or 0), reverse=True)
     return web.json_response({
+        "saved_nodes": saved_nodes,
         "devices": snap.get("devices") or [],
         "routes": snap.get("routes") or [],
         "history_edges": snap.get("history_edges") or [],
         "nodes": nodes_res.get("nodes") or [],
-        "rx_items": (dbg_res.get("items") or [])[:120],
+        "rx_items": rx_items[:120],
         "local_chatter": ch_msgs[:80],
         "server_time": time.time(),
     })
