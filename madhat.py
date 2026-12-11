@@ -2277,8 +2277,26 @@ def split_nmcli_fields(line):
     return fields
 
 
+def _recover_wifi_interface():
+    try:
+        up = run_privileged("ip", "link", "set", "wlan0", "up")
+        if up.returncode != 0:
+            run_privileged("modprobe", "-r", "aic8800_fdrv")
+            time.sleep(1.0)
+            run_privileged("modprobe", "aic8800_fdrv")
+            time.sleep(2.0)
+            run_privileged("ip", "link", "set", "wlan0", "up")
+        run_nmcli(["device", "set", "wlan0", "managed", "yes"], 10)
+        time.sleep(1.5)
+    except Exception:
+        pass
+
+
 def scan_wifi_networks():
     result = run_nmcli(["-t", "-f", "SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "yes"], 30)
+    if result.returncode != 0 and "unavailable" in (result.stderr + result.stdout).lower():
+        _recover_wifi_interface()
+        result = run_nmcli(["-t", "-f", "SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "yes"], 30)
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or result.stdout.strip() or "scan failed")
     best = {}
