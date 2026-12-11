@@ -5238,7 +5238,7 @@ body[data-theme="tron"] .chat-message.outgoing .chat-bubble{border-color:#28695f
 .conversation-target{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:start;gap:3px 8px}
 .conversation-target strong,.conversation-target small{grid-column:2}
 .conversation-avatar{grid-row:1/3;width:22px;height:22px;display:grid;place-items:center;border-radius:50%;color:#fff;font:700 10px ui-monospace,monospace;text-transform:uppercase}
-.chat-panel form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}
+.chat-panel form{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;margin-top:10px;align-items:center}.chat-panel form .mc-emoji-btn{width:auto!important;min-width:0!important;padding:0 7px!important;background:var(--panel-bg,#111827)!important;border-color:var(--border,#2b3545)!important;font-size:15px!important;line-height:1}
 .chat-panel form input{min-width:0}
 .chat-panel form button{border-color:var(--accent);background:var(--accent);color:var(--button-text);white-space:nowrap}
 .chat-panel form button:disabled{opacity:.55;cursor:not-allowed}
