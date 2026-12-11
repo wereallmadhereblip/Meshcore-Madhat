@@ -7084,13 +7084,13 @@ function submitBLEPin(){let pin=document.getElementById('ble-pin-input').value.t
 document.addEventListener('DOMContentLoaded',()=>{document.getElementById('ble-pin-input')?.addEventListener('keypress',(e)=>{if(e.key==='Enter')submitBLEPin()})})
 async function disconnect(){await fetch('/api/disconnect',{method:'POST'});await status();await peers()}
 async function clearDevice(){if(!confirm('Clear the stored Bluetooth device and disable auto-connect?'))return;try{let response=await fetch('/api/clear-device',{method:'POST'}),data=await response.json();if(!response.ok){alert(data.error||'Failed to clear device');return}alert('Bluetooth device cleared. Use Scan to find and select a new device.');document.getElementById('ble_mac').value='';await status()}catch(error){alert('Error: '+error.message)}}
-const MESHCORE_EMOJIS=['📡','📻','📶','🔋','⚡','🧭','📍','🛰️','⛰️','🌦️','⛈️','❄️','🔥','🚨','✅','❌','👍','👋','😂','🫡','🙏','🎉','🛠️','🤖'];
+const MESHCORE_EMOJIS=['😊','😂','🤣','😉','😎','🤔','🫡','😮','😅','🥳','😴','🤯','👍','👎','👋','🙌','👏','🤝','🙏','✌️','🤙','💪','👀','🧠','📡','📻','📶','🛰️','🔋','🪫','⚡','🔌','💡','🔦','🧭','📍','🗺️','🏔️','🏕️','🌲','☀️','⛅','🌦️','🌧️','⛈️','❄️','🌬️','🌊','🔥','🚨','⚠️','🛑','✅','❌','❓','❗','🛠️','🔧','⚙️','🤖','🚗','🚙','🏠','🎉'];
 function toggleMeshEmojiPicker(btn,inputId){
   let existing=document.getElementById('mc-emoji-popover');
   if(existing){let same=existing.dataset.target===inputId;existing.remove();if(same)return;}
   let inp=document.getElementById(inputId);if(!inp||inp.disabled)return;
   let pop=document.createElement('div');pop.id='mc-emoji-popover';pop.dataset.target=inputId;
-  pop.style.cssText='position:fixed;z-index:10001;background:#0f172a;border:1px solid #334155;border-radius:10px;padding:8px;box-shadow:0 14px 34px rgba(0,0,0,.65);display:grid;grid-template-columns:repeat(6,1fr);gap:4px;width:236px';
+  pop.style.cssText='position:fixed;z-index:10001;background:#0f172a;border:1px solid #334155;border-radius:10px;padding:8px;box-shadow:0 14px 34px rgba(0,0,0,.65);display:grid;grid-template-columns:repeat(8,1fr);gap:4px;width:310px;max-height:240px;overflow-y:auto';
   MESHCORE_EMOJIS.forEach(em=>{
     let b=document.createElement('button');b.type='button';b.textContent=em;
     b.style.cssText='width:34px;height:34px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;font-size:18px;cursor:pointer';
