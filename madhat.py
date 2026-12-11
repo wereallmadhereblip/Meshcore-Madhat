@@ -6007,7 +6007,119 @@ async function saveNoaaSettings(e){
   };
   await saveAppConfig({...appConfig,noaa},"noaa-settings-status");
 }
-function openLiveMap(){let fr=document.getElementById('livemap-frame');if(fr&&(!fr.src||fr.src==='about:blank'))fr.src='http://'+location.hostname+':47320/';}function reloadLiveMap(){let fr=document.getElementById('livemap-frame');if(fr)fr.src='http://'+location.hostname+':47320/?_='+Date.now();}async function startOpenWebRx(){let btn=document.getElementById('owrx-start-btn'),st=document.getElementById('owrx-status'),fr=document.getElementById('owrx-frame');if(btn)btn.disabled=true;if(st)st.textContent='Pausing NOAA SAME monitor and starting OpenWebRX+ on port 8073...';try{let r=await fetch('/api/openwebrx/start',{method:'POST'}),d=await r.json();if(!r.ok)throw new Error(d.error||'Failed to start OpenWebRX+');if(fr){fr.hidden=false;fr.src='http://'+location.hostname+':8073/';}if(st)st.textContent='OpenWebRX+ running on :8073 (NOAA SAME paused). Click Stop when finished to resume NOAA alerts.';}catch(e){if(st)st.textContent='Error: '+e.message;}finally{if(btn)btn.disabled=false;}}
+let lmFeedData={devices:[],routes:[],history_edges:[],nodes:[],rx_items:[],local_chatter:[]};
+let lmPollTimer=null;
+const watchedNodes=new Set((()=>{try{return JSON.parse(localStorage.getItem('mc_watched_nodes')||'[]')}catch(e){return[]}})());
+const watchedNodeState={};
+function saveWatchedNodes(){try{localStorage.setItem('mc_watched_nodes',JSON.stringify([...watchedNodes]));}catch(e){}}
+function showWatchPopup(title,msg,isBack){
+  let box=document.getElementById('mc-watch-toasts');
+  if(!box){box=document.createElement('div');box.id='mc-watch-toasts';box.style.cssText='position:fixed;bottom:18px;right:18px;z-index:10000;display:flex;flex-direction:column;gap:8px;max-width:340px';document.body.appendChild(box);}
+  let el=document.createElement('div');
+  el.style.cssText=`background:#0f172a;border:1px solid ${isBack?'#22c55e':'#f59e0b'};border-left:4px solid ${isBack?'#22c55e':'#f59e0b'};color:#f8fafc;padding:10px 12px;border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.6);font-size:13px`;
+  el.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:3px"><span>${isBack?'🟢':'🟡'} ${title}</span><button type="button" style="width:auto;padding:0 6px;background:transparent;border:0;color:#94a3b8" onclick="this.closest('div').parentElement.remove()">✕</button></div><div style="color:#cbd5e1;font-size:12px">${msg}</div>`;
+  box.appendChild(el);
+  setTimeout(()=>{el.remove();},14000);
+}
+function toggleWatchNode(pk){
+  let k=String(pk||'').toLowerCase();if(!k)return;
+  if(watchedNodes.has(k)){watchedNodes.delete(k);delete watchedNodeState[k];}else{watchedNodes.add(k);}
+  saveWatchedNodes();renderLmMyNodes();
+}
+function switchLiveMapTab(tab){
+  ['map','chatter','mynodes','rxlog'].forEach(name=>{
+    let pane=document.getElementById('lm-pane-'+name);if(pane)pane.hidden=(name!==tab);
+    let btn=document.querySelector(`#lm-subtabs [data-lmtab="${name}"]`);
+    if(btn){btn.classList.toggle('active',name===tab);btn.classList.toggle('secondary',name!==tab);}
+  });
+  if(tab==='map')openLiveMap();else refreshLiveMapFeeds();
+}
+function renderLmChatter(){
+  let box=document.getElementById('lm-chatter-list');if(!box)return;
+  let q=(document.getElementById('lm-chatter-filter')?.value||'').trim().toLowerCase();
+  let items=[];
+  for(let rx of (lmFeedData.rx_items||[])){
+    let txt=rx.decoded_text||rx.message||rx.text||rx.summary||'';
+    let rtype=String(rx.packet_type||rx.route_type||rx.type||'');
+    if(txt&&(rtype.toLowerCase().includes('group')||rtype.toLowerCase().includes('chan')||rx.channel||txt.includes(':'))){
+      items.push({channel:rx.channel||'CoreScope',text:String(txt),time:rx.timestamp||rx.time||'',observer:rx.observer||rx.gateway||rx.origin||'',source:'CoreScope MQTT'});
+    }
+  }
+  for(let m of (lmFeedData.local_chatter||[])){
+    items.push({channel:m.channel||'Channel',text:m.text||'',time:m.timestamp||'',observer:m.snr!=null?`SNR ${m.snr} dB`:'',source:'Local Radio'});
+  }
+  if(q)items=items.filter(i=>(i.channel+' '+i.text+' '+i.observer).toLowerCase().includes(q));
+  box.replaceChildren();
+  if(!items.length){let e=document.createElement('p');e.className='map-empty';e.textContent='No area channel chatter captured yet.';box.appendChild(e);return;}
+  items.slice(0,80).forEach(i=>{
+    let row=document.createElement('div');row.style.cssText='padding:10px 12px;background:#0f172a;border:1px solid #1e293b;border-radius:10px';
+    row.innerHTML=`<div style="display:flex;justify-content:space-between;font-size:11px;color:#38bdf8;margin-bottom:4px"><span><b>#${String(i.channel).replace(/</g,'&lt;')}</b> · ${i.source}${i.observer?' ('+String(i.observer).replace(/</g,'&lt;')+')':''}</span><span style="color:#8b9bb4">${String(i.time).replace(/</g,'&lt;')}</span></div><div style="font-size:13px;color:#f1f5f9">${String(i.text).replace(/</g,'&lt;')}</div>`;
+    box.appendChild(row);
+  });
+}
+function renderLmMyNodes(){
+  let box=document.getElementById('lm-mynodes-list');if(!box)return;
+  let nowSec=Date.now()/1000;
+  let liveByPk=new Map();
+  for(let n of [...(lmFeedData.nodes||[]),...(lmFeedData.devices||[])]){
+    let pk=String(n.public_key||n.device_id||n.id||'').toLowerCase();
+    if(pk)liveByPk.set(pk,n);
+  }
+  let edges=lmFeedData.history_edges||[];
+  let saved=(typeof mapNodes!=='undefined'?mapNodes:[]);
+  box.replaceChildren();
+  let sumEl=document.getElementById('lm-watch-summary');if(sumEl)sumEl.textContent=`Watching ${watchedNodes.size} node(s)`;
+  if(!saved.length){let e=document.createElement('p');e.className='map-empty';e.textContent='No saved nodes found yet.';box.appendChild(e);return;}
+  saved.forEach(peer=>{
+    let pk=String(peer.public_key||peer.id||'').toLowerCase();
+    let live=liveByPk.get(pk)||[...liveByPk.values()].find(v=>pk&&String(v.public_key||v.id||'').toLowerCase().startsWith(pk.slice(0,12)))||{};
+    let lastTs=Number(live.last_seen_ts||live.last_seen||peer.last_advert||0);
+    let ageMin=lastTs>0?Math.round((nowSec-lastTs)/60):null;
+    let isQuiet=ageMin===null||ageMin>15;
+    let isWatched=watchedNodes.has(pk);
+    if(isWatched){
+      let prev=watchedNodeState[pk];
+      if(prev!==undefined&&prev!==isQuiet){
+        showWatchPopup(peer.name||pk.slice(0,8),isQuiet?`Went quiet (no packets for ${ageMin??'>15'} min)`:`Came back online!`,!isQuiet);
+      }
+      watchedNodeState[pk]=isQuiet;
+    }
+    let pkPrefix=pk.slice(0,12);
+    let relEdges=edges.filter(ed=>JSON.stringify(ed).toLowerCase().includes(pkPrefix));
+    let observers=[...new Set(relEdges.map(ed=>ed.observer_name||ed.observer||ed.gateway||ed.to_name||ed.from_name).filter(Boolean))];
+    let pktToday=Number(live.packets_today??live.packet_count??relEdges.length??0);
+    let card=document.createElement('div');card.style.cssText=`padding:12px;background:#0f172a;border:1px solid ${isWatched?(isQuiet?'#f59e0b':'#22c55e'):'#1e293b'};border-radius:10px;display:flex;flex-direction:column;gap:6px`;
+    let statusTxt=ageMin===null?'No recent RF/MQTT':(ageMin<1?'Just now':`${ageMin}m ago`);
+    card.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong style="font-size:14px">${String(peer.name||pk.slice(0,10)).replace(/</g,'&lt;')}</strong><button type="button" class="${isWatched?'':'secondary'}" style="width:auto;padding:4px 10px;font-size:11px" onclick="toggleWatchNode('${pk}')">${isWatched?'🔔 Watching':'🔕 Watch'}</button></div><div style="font-size:12px;color:#94a3b8">Status: <b style="color:${isQuiet?'#fbbf24':'#4ade80'}">${isQuiet?'Quiet':'Active'}</b> (${statusTxt})</div><div style="font-size:12px;color:#cbd5e1">Packets today: <b>${pktToday}</b></div><div style="font-size:11px;color:#8b9bb4">Observers: ${observers.length?observers.slice(0,5).join(', ').replace(/</g,'&lt;'):'None logged yet'}</div>`;
+    box.appendChild(card);
+  });
+}
+function renderLmRxLog(){
+  let box=document.getElementById('lm-rx-list');if(!box)return;
+  let q=(document.getElementById('lm-rx-filter')?.value||'').trim().toLowerCase();
+  let items=lmFeedData.rx_items||[];
+  if(q)items=items.filter(x=>JSON.stringify(x).toLowerCase().includes(q));
+  let meta=document.getElementById('lm-rx-meta');if(meta)meta.textContent=`Showing ${items.length} recent RX packets`;
+  box.replaceChildren();
+  if(!items.length){let e=document.createElement('div');e.style.color='#8b9bb4';e.textContent='No RX packets in debug buffer yet.';box.appendChild(e);return;}
+  items.slice(0,100).forEach(rx=>{
+    let row=document.createElement('div');row.style.cssText='padding:6px 8px;background:#0f172a;border:1px solid #1e293b;border-radius:6px;white-space:pre-wrap;word-break:break-word';
+    let ts=rx.timestamp||rx.time||'';
+    let ptype=rx.packet_type||rx.route_type||rx.result||'PKT';
+    let obs=rx.observer||rx.gateway||rx.origin||'';
+    let info=rx.summary||rx.decoded_text||rx.topic||JSON.stringify(rx);
+    row.textContent=`[${ts}] ${ptype}${obs?' @ '+obs:''} :: ${info}`;
+    box.appendChild(row);
+  });
+}
+async function refreshLiveMapFeeds(){
+  try{
+    let r=await fetch('/api/livemap-feed');if(!r.ok)return;
+    lmFeedData=await r.json();
+    renderLmChatter();renderLmMyNodes();renderLmRxLog();
+  }catch(e){}
+}
+function openLiveMap(){let fr=document.getElementById('livemap-frame');if(fr&&(!fr.src||fr.src==='about:blank'))fr.src='http://'+location.hostname+':47320/';refreshLiveMapFeeds();if(!lmPollTimer)lmPollTimer=setInterval(refreshLiveMapFeeds,15000);}function reloadLiveMap(){let fr=document.getElementById('livemap-frame');if(fr)fr.src='http://'+location.hostname+':47320/?_='+Date.now();}async function startOpenWebRx(){let btn=document.getElementById('owrx-start-btn'),st=document.getElementById('owrx-status'),fr=document.getElementById('owrx-frame');if(btn)btn.disabled=true;if(st)st.textContent='Pausing NOAA SAME monitor and starting OpenWebRX+ on port 8073...';try{let r=await fetch('/api/openwebrx/start',{method:'POST'}),d=await r.json();if(!r.ok)throw new Error(d.error||'Failed to start OpenWebRX+');if(fr){fr.hidden=false;fr.src='http://'+location.hostname+':8073/';}if(st)st.textContent='OpenWebRX+ running on :8073 (NOAA SAME paused). Click Stop when finished to resume NOAA alerts.';}catch(e){if(st)st.textContent='Error: '+e.message;}finally{if(btn)btn.disabled=false;}}
 async function stopOpenWebRx(){let st=document.getElementById('owrx-status'),fr=document.getElementById('owrx-frame');if(fr){fr.src='about:blank';fr.hidden=true;}if(st)st.textContent='Stopping OpenWebRX+ and resuming NOAA SAME alert monitor...';await fetch('/api/openwebrx/stop',{method:'POST'}).catch(()=>{});if(st)st.textContent='Stopped (0% CPU). NOAA SAME alert monitor resumed.';}
 async function stopSdrLive(resumeSame=true){['noaa-live-audio','sdr-analyzer-audio'].forEach(id=>{let a=document.getElementById(id);if(a){a.pause();a.removeAttribute('src');a.load();}});if(resumeSame){await fetch('/api/sdr/stop',{method:'POST'}).catch(()=>{});}let s1=document.getElementById('noaa-live-status');if(s1)s1.textContent='Stopped (SAME alert monitor resumed)';let s2=document.getElementById('sdr-analyzer-status');if(s2)s2.textContent='Stopped';}
 async function tuneNoaaLive(freq,label){await stopSdrLive(false);let gain=document.getElementById('noaa-gain')?.value||40;let a=document.getElementById('noaa-live-audio'),st=document.getElementById('noaa-live-status');if(st)st.textContent='Connecting SDR to '+label+'...';if(a){a.volume=1.0;let sq=document.getElementById('noaa-squelch')?.value||0;a.src='/api/sdr/stream?freq='+encodeURIComponent(freq)+'&mod=fm&gain='+encodeURIComponent(gain)+'&squelch='+encodeURIComponent(sq)+'&_='+Date.now();a.onplaying=()=>{if(st)st.textContent='Playing live: '+label;};a.play().catch(e=>{if(st)st.textContent='Click Play on the audio bar ('+e.message+')';});}}
@@ -7062,7 +7174,7 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 </div>
 </main>
 <main id="openwebrx-view" class="view-panel page-view" hidden><section class="card" style="padding:14px"><div class="panel-heading" style="margin-bottom:10px"><div><span class="eyebrow">ON-DEMAND USB RTL-SDR WATERFALL &amp; DECODERS</span><h2>OpenWebRX+</h2></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button type="button" id="owrx-start-btn" onclick="startOpenWebRx()">Start OpenWebRX+</button><button type="button" class="secondary" id="owrx-stop-btn" onclick="stopOpenWebRx()">Stop &amp; Resume NOAA Alerts</button><a id="owrx-ext-link" href="#" target="_blank" rel="noopener" onclick="this.href='http://'+location.hostname+':8073/'" style="margin-left:6px;font-size:0.88rem">Open Full Tab (:8073) ↗</a></div></div><p id="owrx-status" class="settings-description" style="margin:0 0 10px">Stopped (0% CPU). Click <strong>Start OpenWebRX+</strong> to pause background NOAA SAME alerts and launch the live USB SDR waterfall &amp; decoders (admin login: <code>admin</code> / <code>meshcore</code>).</p><iframe id="owrx-frame" title="OpenWebRX+" style="width:100%;height:78vh;min-height:580px;border:1px solid rgba(255,255,255,0.14);border-radius:10px;background:#090d12" hidden></iframe></section></main>
-<main id="livemap-view" class="view-panel page-view" hidden><section class="card" style="padding:14px"><div class="panel-heading" style="margin-bottom:10px"><div><span class="eyebrow">REAL-TIME RF ROUTES · 24H HISTORY · LINE OF SIGHT</span><h2>Live Map</h2></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button type="button" class="secondary" onclick="reloadLiveMap()">Reload</button><a id="livemap-ext-link" href="#" target="_blank" rel="noopener" onclick="this.href='http://'+location.hostname+':47320/'" style="margin-left:6px;font-size:0.88rem">Open Full Tab (:47320) ↗</a></div></div><iframe id="livemap-frame" title="MeshCore Live Map" style="width:100%;height:80vh;min-height:600px;border:1px solid rgba(255,255,255,0.14);border-radius:10px;background:#090d12"></iframe></section></main>
+<main id="livemap-view" class="view-panel page-view" hidden><section class="card" style="padding:14px"><div class="panel-heading" style="margin-bottom:10px"><div><span class="eyebrow">REAL-TIME RF ROUTES · CORESCOPE · NODE WATCHER</span><h2>Live Map</h2></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><div id="lm-subtabs" style="display:inline-flex;gap:4px;background:#0b1220;padding:4px;border-radius:8px;border:1px solid #1e293b"><button type="button" class="lm-tab active" data-lmtab="map" onclick="switchLiveMapTab('map')">🗺 Map</button><button type="button" class="lm-tab secondary" data-lmtab="chatter" onclick="switchLiveMapTab('chatter')">💬 Chatter</button><button type="button" class="lm-tab secondary" data-lmtab="mynodes" onclick="switchLiveMapTab('mynodes')">📡 My Nodes</button><button type="button" class="lm-tab secondary" data-lmtab="rxlog" onclick="switchLiveMapTab('rxlog')">📜 RX Log</button></div><button type="button" class="secondary" onclick="reloadLiveMap();refreshLiveMapFeeds()">Reload</button><a id="livemap-ext-link" href="#" target="_blank" rel="noopener" onclick="this.href='http://'+location.hostname+':47320/'" style="margin-left:4px;font-size:0.88rem">Open Full Tab (:47320) ↗</a></div></div><div id="lm-pane-map"><iframe id="livemap-frame" title="MeshCore Live Map" style="width:100%;height:78vh;min-height:580px;border:1px solid rgba(255,255,255,0.14);border-radius:10px;background:#090d12"></iframe></div><div id="lm-pane-chatter" hidden><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><input id="lm-chatter-filter" placeholder="Filter area channel messages or sender..." oninput="renderLmChatter()" style="max-width:320px"><small id="lm-chatter-meta" style="color:#8b9bb4">Area channel messages from CoreScope MQTT & local radio</small></div><div id="lm-chatter-list" style="display:flex;flex-direction:column;gap:8px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-mynodes" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px"><small style="color:#8b9bb4">Saved nodes at a glance · Toggle <b>Watch</b> to get a pop-up alert when a node goes quiet (&gt;15m) or returns.</small><span id="lm-watch-summary" style="font-size:12px;color:#38bdf8"></span></div><div id="lm-mynodes-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-rxlog" hidden><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><input id="lm-rx-filter" placeholder="Filter RX packets by node, hash, topic, or type..." oninput="renderLmRxLog()" style="max-width:340px"><small id="lm-rx-meta" style="color:#8b9bb4"></small></div><div id="lm-rx-list" style="font-family:monospace;font-size:12px;background:#090d12;border:1px solid #1e293b;border-radius:10px;padding:10px;max-height:72vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div></div></section></main>
 <main id="channels-view" class="view-panel page-view" hidden>
 <div class="messages-layout">
 <aside class="card conversation-rail"><div class="panel-heading"><div><span class="eyebrow">SHARED FREQUENCY</span><h2>Channels</h2></div><span class="panel-index">03</span></div><div class="conversation-filters"><div class="node-search-label"><label for="channel-search">Search</label><div class="search-input-row"><input type="search" id="channel-search" autocomplete="off" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')" autocomplete="off" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')" placeholder="Filter by name or ID" oninput="renderConversationTargets('channel')"><details class="search-filter-menu"><summary aria-label="Chat filters" title="Chat filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.5 7.5v5l-3 1.5v-6.5L4 5Z"/></svg></summary><div class="search-filter-panel"><label for="channel-chat-filter">Chats<select id="channel-chat-filter" onchange="saveFilterPrefs();renderConversationTargets('channel')"><option value="active">Active</option><option value="archived">Archived</option><option value="all">All</option></select></label></div></details></div></div></div><div class="conversation-target-list" id="channel-target-list"><p class="map-empty">Waiting for channels...</p></div></aside>
@@ -8585,6 +8697,45 @@ async def ping_contact_handler(request):
         "battery_mv": status.get("bat") if isinstance(status, dict) else None,
     })
 
+
+async def livemap_feed_handler(request):
+    import urllib.request
+    def _fetch_json(path):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:47320{path}", timeout=2.5) as resp:
+                return json.loads(resp.read().decode("utf-8", errors="replace"))
+        except Exception:
+            return {}
+    snap, nodes_res, dbg_res = await asyncio.gather(
+        asyncio.to_thread(_fetch_json, "/snapshot"),
+        asyncio.to_thread(_fetch_json, "/api/nodes"),
+        asyncio.to_thread(_fetch_json, "/debug/last"),
+    )
+    ch_msgs = []
+    for k, msgs in list(chat_history.items()):
+        if str(k).startswith("channel:"):
+            cid = str(k).split(":", 1)[1]
+            cname = display_name(cid, app_state["channels"].get(cid))
+            for m in msgs[-30:]:
+                ch_msgs.append({
+                    "channel": cname,
+                    "text": m.get("text", ""),
+                    "timestamp": m.get("timestamp", ""),
+                    "sort_timestamp": m.get("sort_timestamp", 0),
+                    "hops": m.get("path_len"),
+                    "snr": m.get("snr"),
+                    "source": "Local Radio",
+                })
+    ch_msgs.sort(key=lambda x: float(x.get("sort_timestamp") or 0), reverse=True)
+    return web.json_response({
+        "devices": snap.get("devices") or [],
+        "routes": snap.get("routes") or [],
+        "history_edges": snap.get("history_edges") or [],
+        "nodes": nodes_res.get("nodes") or [],
+        "rx_items": (dbg_res.get("items") or [])[:120],
+        "local_chatter": ch_msgs[:80],
+        "server_time": time.time(),
+    })
 
 async def manage_contact_handler(request):
     data = await read_json_object(request)
@@ -10263,6 +10414,7 @@ def create_app():
     app.router.add_post("/api/contacts/ping", ping_contact_handler)
     app.router.add_post("/api/contacts/path", contact_path_handler)
     app.router.add_post("/api/contacts/manage", manage_contact_handler)
+    app.router.add_get("/api/livemap-feed", livemap_feed_handler)
     app.router.add_get("/api/device-settings", device_settings_handler)
     app.router.add_post("/api/device-settings/action", device_action_handler)
     app.router.add_get("/api/device-settings/export", device_gpx_export_handler)
