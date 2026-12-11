@@ -3291,7 +3291,12 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
             ],
             cmd_kind="test",
         )
-        return SingleMessage(f"{q} ({hops} hops | SNR {snr} | {now_str})")
+        suffix = f" ({hops} hops | SNR {snr} | {now_str})"
+        bot_prefix = f"{bot_settings.get('name', 'Nerd Room')}: @[{sender_label}] "
+        budget = max(24, 126 - len((bot_prefix + suffix).encode("utf-8")))
+        if len(q.encode("utf-8")) > budget:
+            q = q[:budget - 1].rsplit(" ", 1)[0].rstrip(".,;:!?-") + "."
+        return SingleMessage(f"{q}{suffix}")
     if cmd == "path":
         formatted = []
         for hx in hex_hops:
