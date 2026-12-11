@@ -6030,7 +6030,13 @@ function switchLiveMapTab(tab){
   ['map','chatter','mynodes','rxlog'].forEach(name=>{
     let pane=document.getElementById('lm-pane-'+name);if(pane)pane.hidden=(name!==tab);
     let btn=document.querySelector(`#lm-subtabs [data-lmtab="${name}"]`);
-    if(btn){btn.classList.toggle('active',name===tab);btn.classList.toggle('secondary',name!==tab);}
+    if(btn){
+      let on=(name===tab);
+      btn.className=on?'lm-tab':'lm-tab secondary';
+      btn.style.background=on?'#2563eb':'transparent';
+      btn.style.color=on?'#ffffff':'#94a3b8';
+      btn.style.borderColor=on?'#3b82f6':'transparent';
+    }
   });
   if(tab==='map')openLiveMap();else refreshLiveMapFeeds();
 }
@@ -6114,10 +6120,22 @@ function renderLmRxLog(){
 }
 async function refreshLiveMapFeeds(){
   try{
-    let r=await fetch('/api/livemap-feed');if(!r.ok)return;
-    lmFeedData=await r.json();
-    renderLmChatter();renderLmMyNodes();renderLmRxLog();
+    let [rFeed,rPeers]=await Promise.all([
+      fetch('/api/livemap-feed').catch(()=>null),
+      fetch('/api/peers').catch(()=>null)
+    ]);
+    if(rFeed&&rFeed.ok)lmFeedData=await rFeed.json();
+    if(rPeers&&rPeers.ok){
+      let pd=await rPeers.json();
+      if(Array.isArray(pd.nodes)&&pd.nodes.length)lmFeedData.saved_nodes=pd.nodes;
+      if(Array.isArray(pd.adverts)&&pd.adverts.length){
+        let existing=lmFeedData.rx_items||[];
+        let advItems=pd.adverts.map(a=>({timestamp:a.timestamp||'',packet_type:'ADVERT',observer:a.hops===0?'Direct (0 hops)':(a.hops+' hops'),summary:`${a.name||a.id||'Node'} · SNR ${a.snr??'?'} dB`}));
+        lmFeedData.rx_items=[...existing,...advItems];
+      }
+    }
   }catch(e){}
+  renderLmChatter();renderLmMyNodes();renderLmRxLog();
 }
 function openLiveMap(){let fr=document.getElementById('livemap-frame');if(fr&&(!fr.src||fr.src==='about:blank'))fr.src='http://'+location.hostname+':47320/';refreshLiveMapFeeds();if(!lmPollTimer)lmPollTimer=setInterval(refreshLiveMapFeeds,15000);}function reloadLiveMap(){let fr=document.getElementById('livemap-frame');if(fr)fr.src='http://'+location.hostname+':47320/?_='+Date.now();}async function startOpenWebRx(){let btn=document.getElementById('owrx-start-btn'),st=document.getElementById('owrx-status'),fr=document.getElementById('owrx-frame');if(btn)btn.disabled=true;if(st)st.textContent='Pausing NOAA SAME monitor and starting OpenWebRX+ on port 8073...';try{let r=await fetch('/api/openwebrx/start',{method:'POST'}),d=await r.json();if(!r.ok)throw new Error(d.error||'Failed to start OpenWebRX+');if(fr){fr.hidden=false;fr.src='http://'+location.hostname+':8073/';}if(st)st.textContent='OpenWebRX+ running on :8073 (NOAA SAME paused). Click Stop when finished to resume NOAA alerts.';}catch(e){if(st)st.textContent='Error: '+e.message;}finally{if(btn)btn.disabled=false;}}
 async function stopOpenWebRx(){let st=document.getElementById('owrx-status'),fr=document.getElementById('owrx-frame');if(fr){fr.src='about:blank';fr.hidden=true;}if(st)st.textContent='Stopping OpenWebRX+ and resuming NOAA SAME alert monitor...';await fetch('/api/openwebrx/stop',{method:'POST'}).catch(()=>{});if(st)st.textContent='Stopped (0% CPU). NOAA SAME alert monitor resumed.';}
