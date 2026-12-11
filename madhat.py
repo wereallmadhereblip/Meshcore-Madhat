@@ -2279,13 +2279,7 @@ def split_nmcli_fields(line):
 
 def _recover_wifi_interface():
     try:
-        up = run_privileged("ip", "link", "set", "wlan0", "up")
-        if up.returncode != 0:
-            run_privileged("modprobe", "-r", "aic8800_fdrv")
-            time.sleep(1.0)
-            run_privileged("modprobe", "aic8800_fdrv")
-            time.sleep(2.0)
-            run_privileged("ip", "link", "set", "wlan0", "up")
+        run_privileged("ip", "link", "set", "wlan0", "up")
         run_nmcli(["device", "set", "wlan0", "managed", "yes"], 10)
         time.sleep(1.5)
     except Exception:
