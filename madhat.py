@@ -6127,12 +6127,36 @@ async function refreshLiveMapFeeds(){
     if(rFeed&&rFeed.ok)lmFeedData=await rFeed.json();
     if(rPeers&&rPeers.ok){
       let pd=await rPeers.json();
-      if(Array.isArray(pd.nodes)&&pd.nodes.length)lmFeedData.saved_nodes=pd.nodes;
-      if(Array.isArray(pd.adverts)&&pd.adverts.length){
+      if(Array.isArray(pd.nodes)){mapNodes=pd.nodes;lmFeedData.saved_nodes=pd.nodes;}
+      if(Array.isArray(pd.channels))meshChannels=pd.channels;
+      let advList=pd.incoming_adverts||pd.adverts||[];
+      if(Array.isArray(advList)&&advList.length){
         let existing=lmFeedData.rx_items||[];
-        let advItems=pd.adverts.map(a=>({timestamp:a.timestamp||'',packet_type:'ADVERT',observer:a.hops===0?'Direct (0 hops)':(a.hops+' hops'),summary:`${a.name||a.id||'Node'} · SNR ${a.snr??'?'} dB`}));
-        lmFeedData.rx_items=[...existing,...advItems];
+        let advItems=advList.map(a=>({
+          timestamp:a.timestamp||a.age||'',
+          packet_type:'ADVERT',
+          observer:Number(a.hops)===0?'Direct (0 hops)':(a.hops!=null?a.hops+' hops':'RF'),
+          summary:`${a.name||a.id||'Node'}${a.snr!=null?' · SNR '+a.snr+' dB':''}${a.role?' ('+a.role+')':''}`
+        }));
+        lmFeedData.rx_items=[...advItems,...existing];
       }
+    }
+    let chs=(typeof meshChannels!=='undefined'&&meshChannels.length)?meshChannels.slice(0,6):[{id:'0',name:'Public'}];
+    let chRes=await Promise.all(chs.map(c=>fetch('/api/chat-history?target_type=channel&target='+encodeURIComponent(c.id)).then(r=>r.ok?r.json():null).catch(()=>null)));
+    let chMsgs=[];
+    chRes.forEach((cd,idx)=>{
+      if(!cd||!Array.isArray(cd.messages))return;
+      let cname=chs[idx].name||('Channel '+chs[idx].id);
+      cd.messages.slice(-25).forEach(m=>{
+        chMsgs.push({channel:cname,text:m.text||'',timestamp:m.timestamp||'',sort_timestamp:m.sort_timestamp||0,observer:m.snr!=null?'SNR '+m.snr+' dB':'',source:m.direction==='outgoing'?'You':'Radio'});
+        if(m.direction==='incoming'){
+          lmFeedData.rx_items.push({timestamp:m.timestamp||'',packet_type:'CHAN #'+cname,observer:m.path_len===0?'Direct':(m.path_len!=null?m.path_len+' hops':'RF'),summary:`${m.text||''}${m.snr!=null?' · SNR '+m.snr+' dB':''}`});
+        }
+      });
+    });
+    if(chMsgs.length){
+      chMsgs.sort((a,b)=>(Number(b.sort_timestamp)||0)-(Number(a.sort_timestamp)||0));
+      lmFeedData.local_chatter=chMsgs;
     }
   }catch(e){}
   renderLmChatter();renderLmMyNodes();renderLmRxLog();
