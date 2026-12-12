@@ -4865,17 +4865,29 @@ async def auto_relogin_saved_rooms(only_pk: str = ""):
         entry, contact = find_contact_entry(pk_norm)
         if contact is None or int(contact.get("type") or 0) != 3:
             continue
+        rname = display_name(pk_norm, entry)
         try:
             async with paced_hardware_lock():
+                if hasattr(commands, "reset_path") and contact.get("public_key") and int(contact.get("out_path_len") or -1) > 0:
+                    try:
+                        await asyncio.wait_for(commands.reset_path(contact["public_key"]), timeout=3.0)
+                        contact["out_path"] = ""
+                        contact["out_path_len"] = -1
+                        await asyncio.sleep(0.4)
+                    except Exception:
+                        pass
                 sig = inspect.signature(commands.send_login_sync)
                 if "dst_type" in sig.parameters:
-                    await asyncio.wait_for(commands.send_login_sync(contact, str(pw), min_timeout=6, dst_type=3), timeout=18)
+                    ev = await asyncio.wait_for(commands.send_login_sync(contact, str(pw), min_timeout=8, dst_type=3), timeout=20)
                 else:
-                    await asyncio.wait_for(commands.send_login_sync(contact, str(pw), min_timeout=6), timeout=18)
-            app_state.setdefault("synced_rooms", set()).add(pk_norm)
-            log_to_dash(f"Auto-synced Room Server session for {display_name(pk_norm, entry)}.")
-        except Exception:
-            pass
+                    ev = await asyncio.wait_for(commands.send_login_sync(contact, str(pw), min_timeout=8), timeout=20)
+            if ev is not None and getattr(ev, "type", None) != EventType.ERROR and getattr(ev, "type", None) != getattr(EventType, "LOGIN_FAILED", None):
+                app_state.setdefault("synced_rooms", set()).add(pk_norm)
+                log_to_dash(f"Auto-synced Room Server session for {rname} ({getattr(ev, 'type', 'OK')}).")
+            else:
+                log_to_dash(f"Room Server auto-login rejected/failed for {rname}: {getattr(ev, 'payload', ev)}")
+        except Exception as err:
+            log_to_dash(f"Room Server auto-login error for {rname}: {err}")
 
 
 async def connect_hardware():
