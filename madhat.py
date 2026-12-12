@@ -6279,7 +6279,7 @@ function saveNotificationSetting(){let enabled=document.getElementById('notifica
 const NOISE_MAX_POINTS=90;
 let noiseSamples=[],noiseLoading=false;
 function drawNoiseScope(){let canvas=document.getElementById('noise-floor-canvas');if(!canvas)return;let w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;let dpr=window.devicePixelRatio||1;if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}let ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);let style=getComputedStyle(document.body),accent=style.getPropertyValue('--accent').trim()||'#00d8ff',muted=style.getPropertyValue('--border').trim()||'#244';ctx.strokeStyle=muted;ctx.lineWidth=1;ctx.globalAlpha=.6;for(let i=1;i<3;i++){let y=Math.round(h*i/3)+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}ctx.globalAlpha=1;if(noiseSamples.length<2)return;let values=noiseSamples.map(sample=>sample.v),lo=Math.min(...values),hi=Math.max(...values),span=Math.max(10,hi-lo),mid=(hi+lo)/2;lo=mid-span/2;hi=mid+span/2;let x=i=>w-(noiseSamples.length-1-i)*(w/(NOISE_MAX_POINTS-1)),y=v=>h-2-(v-lo)/(hi-lo)*(h-4);ctx.beginPath();noiseSamples.forEach((sample,i)=>{i?ctx.lineTo(x(i),y(sample.v)):ctx.moveTo(x(i),y(sample.v))});ctx.strokeStyle=accent;ctx.lineWidth=1.5;ctx.shadowColor=accent;ctx.shadowBlur=4;ctx.stroke();ctx.shadowBlur=0}
-async function pollNoiseFloor(){let label=document.getElementById('noise-floor-value');if(!label||noiseLoading||document.hidden)return;noiseLoading=true;try{let response=await fetch('/api/noise-floor'),data=await response.json();if(!response.ok||typeof data.noise_floor!=='number'){label.textContent=data.connected===false?'offline':'-- dBm';return}if(!noiseSamples.length||noiseSamples[noiseSamples.length-1].t!==data.time){noiseSamples.push({t:data.time,v:data.noise_floor});if(noiseSamples.length>NOISE_MAX_POINTS)noiseSamples.shift()}label.textContent=data.noise_floor+' dBm';drawNoiseScope()}catch(error){label.textContent='-- dBm'}finally{noiseLoading=false}}
+async function pollNoiseFloor(){let label=document.getElementById('noise-floor-value');if(!label||noiseLoading||document.hidden)return;noiseLoading=true;try{let response=await fetch('/api/noise-floor'),data=await response.json();if(!response.ok||typeof data.noise_floor!=='number'){if(data.connected===false)label.textContent='offline';else if(!noiseSamples.length)label.textContent='-- dBm';return}if(!noiseSamples.length||noiseSamples[noiseSamples.length-1].t!==data.time){noiseSamples.push({t:data.time,v:data.noise_floor});if(noiseSamples.length>NOISE_MAX_POINTS)noiseSamples.shift()}label.textContent=data.noise_floor+' dBm';drawNoiseScope()}catch(error){label.textContent='-- dBm'}finally{noiseLoading=false}}
 let cpuTempLoading=false;
 async function pollCpuTemp(){let label=document.getElementById('cpu-temp-value');if(!label||cpuTempLoading||document.hidden)return;cpuTempLoading=true;try{let response=await fetch('/api/cpu-temp'),data=await response.json();label.textContent=response.ok&&typeof data.temperature_f==='number'?data.temperature_f+'°F':'--°F'}catch(error){label.textContent='--°F'}finally{cpuTempLoading=false}}
 window.addEventListener('resize',drawNoiseScope);
@@ -9602,23 +9602,31 @@ async def cpu_temp_handler(request):
 async def noise_floor_handler(request):
     if not meshcore_instance or not app_state["is_connected"]:
         return web.json_response({"connected": False}, status=503)
+    cached = app_state.get("noise_floor")
+    if isinstance(cached, dict) and (time.time() - float(cached.get("time") or 0)) < 8.0:
+        return web.json_response({"connected": True, **cached})
     method = getattr(meshcore_instance.commands, "get_stats_radio", None)
     if method is None:
         return web.json_response({"error": "This firmware does not support radio statistics"}, status=501)
     try:
         async def _read_nf():
             async with paced_hardware_lock():
-                return await asyncio.wait_for(method(), timeout=8.0)
-        result = await asyncio.wait_for(_read_nf(), timeout=10.0)
+                return await asyncio.wait_for(method(), timeout=6.0)
+        result = await asyncio.wait_for(_read_nf(), timeout=8.0)
         if result is not None and result.type != EventType.ERROR and isinstance(result.payload, dict):
-            noise = result.payload.get("noise_floor")
-            if not isinstance(noise, (int, float)):
-                noise = result.payload.get("last_rssi")
-            if isinstance(noise, (int, float)):
+            pl = result.payload.get("stats") if isinstance(result.payload.get("stats"), dict) else result.payload
+            noise = pl.get("noise_floor")
+            if not isinstance(noise, (int, float)) or noise == 0:
+                for alt_k in ("last_rssi", "rssi", "nf"):
+                    v = pl.get(alt_k)
+                    if isinstance(v, (int, float)) and v != 0:
+                        noise = v
+                        break
+            if isinstance(noise, (int, float)) and noise != 0:
                 app_state["noise_floor"] = {
                     "noise_floor": noise,
-                    "last_rssi": result.payload.get("last_rssi"),
-                    "last_snr": result.payload.get("last_snr"),
+                    "last_rssi": pl.get("last_rssi"),
+                    "last_snr": pl.get("last_snr"),
                     "time": time.time(),
                 }
     except Exception as error:
