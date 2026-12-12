@@ -8917,7 +8917,7 @@ async def manage_contact_handler(request):
             event = None
             for attempt in range(3):
                 async with paced_hardware_lock():
-                    if attempt >= 1:
+                    if attempt >= 1 or (peer_type == 3 and int(contact.get("out_path_len") or -1) > 0):
                         if hasattr(commands, "reset_path") and contact.get("public_key"):
                             try:
                                 await asyncio.wait_for(commands.reset_path(contact["public_key"]), timeout=3.0)
@@ -9608,8 +9608,8 @@ async def noise_floor_handler(request):
     try:
         async def _read_nf():
             async with paced_hardware_lock():
-                return await asyncio.wait_for(method(), timeout=3.5)
-        result = await asyncio.wait_for(_read_nf(), timeout=5.0)
+                return await asyncio.wait_for(method(), timeout=8.0)
+        result = await asyncio.wait_for(_read_nf(), timeout=10.0)
         if result is not None and result.type != EventType.ERROR and isinstance(result.payload, dict):
             noise = result.payload.get("noise_floor")
             if not isinstance(noise, (int, float)):
