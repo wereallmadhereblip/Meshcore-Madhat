@@ -6528,9 +6528,9 @@ async function ensureRoomSession(peer){
     let pw=(id in saved)?saved[id]:'hello';
     let r=await fetch('/api/contacts/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:id,action:'login',password:pw})});
     let d=await r.json();
-    if(!r.ok||!d.ok){
-            saveAuthenticatedRooms();
-      promptRoomChatLogin(peer);
+    if(r.ok&&d.ok){
+      authenticatedRooms.add(id);
+      saveAuthenticatedRooms();
     }
   }catch(e){}
 }
@@ -6539,10 +6539,9 @@ function applyRoomLockState(peer){
   let inp=document.getElementById('node-message'),btn=document.getElementById('node-send');
   if(!inp||!btn)return;
   if(!isRoom){inp.placeholder='Message selected node';return;}
-  let authed=authenticatedRooms.has(String(peer.id));
-  inp.disabled=!authed;
-  btn.disabled=!authed;
-  inp.placeholder=authed?'Message room server...':'Log in required to post in this Room Server';
+  inp.disabled=false;
+  btn.disabled=false;
+  inp.placeholder='Message room server...';
 }
 function promptRoomChatLogin(peer){
   let id=String(peer.id),name=peer.name||id;
@@ -6625,7 +6624,7 @@ function promptRoomChatLogin(peer){
   card.append(closeX,lockWrap,title,sub,pwWrap,remRow,err,loginBtn,divider,guestNote,guestBtn);
   ov.append(card);document.body.append(ov);pw.focus();
 }
-function selectConversation(type,id){let normalized=String(id);if(type==='node'){let peer=mapNodes.find(item=>String(item.id)===normalized)||{id:normalized},repeater=Number(peer.type)===2,isRoom=Number(peer.type)===3,form=document.querySelector('#nodes-view .chat-panel form'),input=document.getElementById('node-message');if(manageNodeId&&manageNodeId!==normalized)closeRepeaterManage();selectedNodeId=normalized;document.getElementById('node-chat-title').textContent=peer.name||normalized;document.getElementById('node-chat-detail').textContent=repeater?'Direct messages are not supported for repeater nodes.':peerSummary(peer);document.getElementById('node-send').disabled=repeater;input.disabled=repeater;form.hidden=repeater;updateConversationMenu('node',peer);renderConversationTargets('node');history('node',normalized,'node-chat-history',true);applyRoomLockState(peer);if(isRoom){if(peer.room_authenticated&&!authenticatedRooms.has(normalized)){authenticatedRooms.add(normalized);saveAuthenticatedRooms();applyRoomLockState(peer);}if(!authenticatedRooms.has(normalized))promptRoomChatLogin(peer);else ensureRoomSession(peer);}}else{let channel=meshChannels.find(item=>String(item.id)===normalized)||{id:normalized};selectedChannelId=normalized;document.getElementById('channel-chat-title').textContent=channel.name||'Channel '+normalized;document.getElementById('channel-chat-detail').textContent='Channel '+normalized;document.getElementById('channel-send').disabled=false;updateConversationMenu('channel',channel);renderConversationTargets('channel');history('channel',normalized,'channel-chat-history',true)}}
+function selectConversation(type,id){let normalized=String(id);if(type==='node'){let peer=mapNodes.find(item=>String(item.id)===normalized)||{id:normalized},repeater=Number(peer.type)===2,isRoom=Number(peer.type)===3,form=document.querySelector('#nodes-view .chat-panel form'),input=document.getElementById('node-message');if(manageNodeId&&manageNodeId!==normalized)closeRepeaterManage();selectedNodeId=normalized;document.getElementById('node-chat-title').textContent=peer.name||normalized;document.getElementById('node-chat-detail').textContent=repeater?'Direct messages are not supported for repeater nodes.':peerSummary(peer);document.getElementById('node-send').disabled=repeater;input.disabled=repeater;form.hidden=repeater;updateConversationMenu('node',peer);renderConversationTargets('node');history('node',normalized,'node-chat-history',true);applyRoomLockState(peer);if(isRoom){if(peer.room_authenticated){authenticatedRooms.add(normalized);saveAuthenticatedRooms();}applyRoomLockState(peer);ensureRoomSession(peer);}}else{let channel=meshChannels.find(item=>String(item.id)===normalized)||{id:normalized};selectedChannelId=normalized;document.getElementById('channel-chat-title').textContent=channel.name||'Channel '+normalized;document.getElementById('channel-chat-detail').textContent='Channel '+normalized;document.getElementById('channel-send').disabled=false;updateConversationMenu('channel',channel);renderConversationTargets('channel');history('channel',normalized,'channel-chat-history',true)}}
 let incomingAdvertSignature='';
 function renderAnalyzerStats(){if(!document.getElementById('analyzer-total'))return;if(!document.getElementById('analyzer-total'))return;let located=mapNodes.filter(peer=>Number.isFinite(peer.latitude)&&Number.isFinite(peer.longitude)).length;document.getElementById('analyzer-nodes').textContent=String(mapNodes.length);document.getElementById('analyzer-channels').textContent=String(meshChannels.length);document.getElementById('analyzer-located').textContent=String(located)}
 function advertAgeLabel(timestamp){let advertTime=Number(timestamp);if(!Number.isFinite(advertTime)||advertTime<=0)return 'Time unavailable';let elapsed=Math.max(0,Math.floor(Date.now()/1000-advertTime));if(elapsed<60)return 'Less than 1 min ago';if(elapsed<3600)return Math.floor(elapsed/60)+' min ago';if(elapsed<86400)return Math.floor(elapsed/3600)+' hr ago';return Math.floor(elapsed/86400)+' days ago'}
