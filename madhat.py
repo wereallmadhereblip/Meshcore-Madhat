@@ -8416,7 +8416,7 @@ async def peers_handler(request):
         })
     return web.json_response({
         "nodes": nodes,
-        "incoming_adverts": list(reversed(incoming_advert_events)),
+        "incoming_adverts": list(reversed(incoming_advert_events)) or sorted(discovered_nodes_by_key.values(), key=lambda x: int(x.get("last_heard") or 0), reverse=True)[:15],
         "discovered_nodes": sorted(discovered_nodes_by_key.values(), key=lambda x: int(x.get("last_heard") or 0), reverse=True),
         "channels": [
             {
@@ -8915,32 +8915,38 @@ async def manage_contact_handler(request):
                 return login_ok_type is None or ev.type == login_ok_type
 
             event = None
-            for attempt in range(2):
+            for attempt in range(3):
                 async with paced_hardware_lock():
-                    if attempt == 1 and hasattr(commands, "send_logout"):
+                    if attempt >= 1 and hasattr(commands, "send_logout"):
                         try:
-                            await asyncio.wait_for(commands.send_logout(contact), timeout=2.5)
-                            await asyncio.sleep(0.6)
+                            await asyncio.wait_for(commands.send_logout(contact), timeout=3.0)
+                            await asyncio.sleep(0.8)
                         except Exception:
                             pass
-                    raw_sig = inspect.signature(commands._send_login_raw)
-                    if "dst_type" in raw_sig.parameters:
-                        result = await asyncio.wait_for(commands._send_login_raw(contact, password, dst_type=peer_type), timeout=8.0)
+                    if attempt == 2 and hasattr(commands, "send_login_sync"):
+                        try:
+                            event = await _do_login(password, wait_sec=16)
+                        except Exception:
+                            event = None
                     else:
-                        result = await asyncio.wait_for(commands._send_login_raw(contact, password), timeout=8.0)
-                    if result is None or result.type == EventType.ERROR:
-                        event = result
-                    else:
-                        wait_sec = max(8.0, min(14.0, (result.payload.get("suggested_timeout", 0) / 800.0) if isinstance(result.payload, dict) else 8.0))
-                        t_ok = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(EventType.LOGIN_SUCCESS, timeout=wait_sec))
-                        t_fail = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(EventType.LOGIN_FAILED, timeout=wait_sec))
-                        done, pending = await asyncio.wait({t_ok, t_fail}, return_when=asyncio.FIRST_COMPLETED)
-                        for pending_task in pending:
-                            pending_task.cancel()
-                        event = next(iter(done)).result() if done else None
+                        raw_sig = inspect.signature(commands._send_login_raw)
+                        if "dst_type" in raw_sig.parameters:
+                            result = await asyncio.wait_for(commands._send_login_raw(contact, password, dst_type=peer_type), timeout=10.0)
+                        else:
+                            result = await asyncio.wait_for(commands._send_login_raw(contact, password), timeout=10.0)
+                        if result is None or result.type == EventType.ERROR:
+                            event = result
+                        else:
+                            wait_sec = max(12.0, min(22.0, (result.payload.get("suggested_timeout", 0) / 600.0) if isinstance(result.payload, dict) else 12.0))
+                            t_ok = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(EventType.LOGIN_SUCCESS, timeout=wait_sec))
+                            t_fail = asyncio.create_task(meshcore_instance.dispatcher.wait_for_event(EventType.LOGIN_FAILED, timeout=wait_sec))
+                            done, pending = await asyncio.wait({t_ok, t_fail}, return_when=asyncio.FIRST_COMPLETED)
+                            for pending_task in pending:
+                                pending_task.cancel()
+                            event = next(iter(done)).result() if done else None
                 if _is_login_ok(event) or (event is not None and event.type == login_fail_type):
                     break
-                await asyncio.sleep(1.0)
+                await asyncio.sleep(1.2)
 
             if not _is_login_ok(event):
                 log_to_dash(f"Login debug ({name}, type={peer_type}, pw_len={len(password)}): event={getattr(event, 'type', None)} payload={getattr(event, 'payload', None)}")
@@ -9590,22 +9596,24 @@ async def noise_floor_handler(request):
     method = getattr(meshcore_instance.commands, "get_stats_radio", None)
     if method is None:
         return web.json_response({"error": "This firmware does not support radio statistics"}, status=501)
-    # Skip the read while the radio is busy sending so the scope never delays replies.
-    if not hardware_lock.locked():
-        try:
+    try:
+        async def _read_nf():
             async with paced_hardware_lock():
-                result = await asyncio.wait_for(method(), timeout=3)
-            if result is not None and result.type != EventType.ERROR and isinstance(result.payload, dict):
-                noise = result.payload.get("noise_floor")
-                if isinstance(noise, (int, float)):
-                    app_state["noise_floor"] = {
-                        "noise_floor": noise,
-                        "last_rssi": result.payload.get("last_rssi"),
-                        "last_snr": result.payload.get("last_snr"),
-                        "time": time.time(),
-                    }
-        except Exception as error:
-            log_to_dash(f"Noise floor read failed: {error}")
+                return await asyncio.wait_for(method(), timeout=3.5)
+        result = await asyncio.wait_for(_read_nf(), timeout=5.0)
+        if result is not None and result.type != EventType.ERROR and isinstance(result.payload, dict):
+            noise = result.payload.get("noise_floor")
+            if not isinstance(noise, (int, float)):
+                noise = result.payload.get("last_rssi")
+            if isinstance(noise, (int, float)):
+                app_state["noise_floor"] = {
+                    "noise_floor": noise,
+                    "last_rssi": result.payload.get("last_rssi"),
+                    "last_snr": result.payload.get("last_snr"),
+                    "time": time.time(),
+                }
+    except Exception as error:
+        log_to_dash(f"Noise floor read failed: {error}")
     return web.json_response({"connected": True, **(app_state.get("noise_floor") or {})})
 
 
