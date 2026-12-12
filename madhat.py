@@ -8416,7 +8416,7 @@ async def peers_handler(request):
         })
     return web.json_response({
         "nodes": nodes,
-        "incoming_adverts": (list(reversed(incoming_advert_events)) or sorted(discovered_nodes_by_key.values()) or sorted(discovered_nodes_by_key.values(), key=lambda x: int(x.get("last_heard") or 0), reverse=True)[:15], key=lambda x: int(x.get("last_heard") or 0), reverse=True)[:15],
+        "incoming_adverts": list(reversed(incoming_advert_events)) or sorted(discovered_nodes_by_key.values(), key=lambda x: int(x.get("last_heard") or 0), reverse=True)[:15],
         "discovered_nodes": sorted(discovered_nodes_by_key.values(), key=lambda x: int(x.get("last_heard") or 0), reverse=True),
         "channels": [
             {
@@ -9595,20 +9595,25 @@ async def noise_floor_handler(request):
         return web.json_response({"connected": False}, status=503)
     method = getattr(meshcore_instance.commands, "get_stats_radio", None)
     if method is None:
-        return web.json_response({"error": "No radio stats"}, status=501)
+        return web.json_response({"error": "This firmware does not support radio statistics"}, status=501)
     try:
-        async def _rnf():
+        async def _read_nf():
             async with paced_hardware_lock():
                 return await asyncio.wait_for(method(), timeout=3.5)
-        res = await asyncio.wait_for(_rnf(), timeout=5.0)
-        if res is not None and res.type != EventType.ERROR and isinstance(res.payload, dict):
-            nf = res.payload.get("noise_floor")
-            if not isinstance(nf, (int, float)):
-                nf = res.payload.get("last_rssi")
-            if isinstance(nf, (int, float)):
-                app_state["noise_floor"] = {"noise_floor": nf, "last_rssi": res.payload.get("last_rssi"), "last_snr": res.payload.get("last_snr"), "time": time.time()}
-    except Exception as e:
-        log_to_dash(f"Noise floor read failed: {e}")
+        result = await asyncio.wait_for(_read_nf(), timeout=5.0)
+        if result is not None and result.type != EventType.ERROR and isinstance(result.payload, dict):
+            noise = result.payload.get("noise_floor")
+            if not isinstance(noise, (int, float)):
+                noise = result.payload.get("last_rssi")
+            if isinstance(noise, (int, float)):
+                app_state["noise_floor"] = {
+                    "noise_floor": noise,
+                    "last_rssi": result.payload.get("last_rssi"),
+                    "last_snr": result.payload.get("last_snr"),
+                    "time": time.time(),
+                }
+    except Exception as error:
+        log_to_dash(f"Noise floor read failed: {error}")
     return web.json_response({"connected": True, **(app_state.get("noise_floor") or {})})
 
 
