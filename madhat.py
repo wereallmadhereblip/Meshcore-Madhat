@@ -8917,12 +8917,21 @@ async def manage_contact_handler(request):
             event = None
             for attempt in range(3):
                 async with paced_hardware_lock():
-                    if attempt >= 1 and hasattr(commands, "send_logout"):
-                        try:
-                            await asyncio.wait_for(commands.send_logout(contact), timeout=3.0)
-                            await asyncio.sleep(0.8)
-                        except Exception:
-                            pass
+                    if attempt >= 1:
+                        if hasattr(commands, "reset_path") and contact.get("public_key"):
+                            try:
+                                await asyncio.wait_for(commands.reset_path(contact["public_key"]), timeout=3.0)
+                                contact["out_path"] = ""
+                                contact["out_path_len"] = -1
+                                await asyncio.sleep(0.5)
+                            except Exception:
+                                pass
+                        if hasattr(commands, "send_logout"):
+                            try:
+                                await asyncio.wait_for(commands.send_logout(contact), timeout=3.0)
+                                await asyncio.sleep(0.8)
+                            except Exception:
+                                pass
                     if attempt == 2 and hasattr(commands, "send_login_sync"):
                         try:
                             event = await _do_login(password, wait_sec=16)
