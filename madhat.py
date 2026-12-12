@@ -6103,7 +6103,7 @@ function renderLmMyNodes(){
 function renderLmRxLog(){
   let box=document.getElementById('lm-rx-list');if(!box)return;
   let q=(document.getElementById('lm-rx-filter')?.value||'').trim().toLowerCase();
-  let items=lmFeedData.rx_items||[];
+  let items=(lmFeedData.rx_items||[]).filter(x=>!String(x.packet_type||'').startsWith('CHAN #'));
   if(q)items=items.filter(x=>JSON.stringify(x).toLowerCase().includes(q));
   let meta=document.getElementById('lm-rx-meta');if(meta)meta.textContent=`Showing ${items.length} recent RX packets`;
   box.replaceChildren();
@@ -6150,9 +6150,7 @@ async function refreshLiveMapFeeds(){
       let cname=chs[idx].name||('Channel '+chs[idx].id);
       cd.messages.slice(-25).forEach(m=>{
         chMsgs.push({channel:cname,text:m.text||'',timestamp:m.timestamp||'',sort_timestamp:m.sort_timestamp||0,observer:m.snr!=null?'SNR '+m.snr+' dB':'',source:m.direction==='outgoing'?'You':'Radio'});
-        if(m.direction==='incoming'){
-          lmFeedData.rx_items.push({timestamp:m.timestamp||'',packet_type:'CHAN #'+cname,observer:m.path_len===0?'Direct':(m.path_len!=null?m.path_len+' hops':'RF'),summary:`${m.text||''}${m.snr!=null?' · SNR '+m.snr+' dB':''}`});
-        }
+
       });
     });
     if(chMsgs.length){
