@@ -6301,7 +6301,7 @@ function addAnalyzerPacket(event){let list=document.getElementById('analyzer-pac
 function showAnalyzerEvent(event){let detail=document.getElementById('analyzer-event-detail');if(!detail)return;detail.textContent=[event.target_name||event.target_id||'Unknown','Event '+(event.id||'--'),event.direction==='inbound'?'Received by gateway':'Sent by gateway','Transport: '+(event.kind==='direct'?'Direct message':'Channel message'),'Time: '+(fmtTime(event.timestamp)||'--')].join('\n')}
 let analyzerEventCount=0;
 function updateNavigationBadges(){for(let [badgeId,countId] of [['map-node-count','map-node-count'],['analyzer-count','analyzer-total']]){let badge=document.getElementById(badgeId),count=Number(document.getElementById(countId)?.textContent||0);if(badge){if(badgeId!==countId)badge.textContent=String(count);badge.hidden=count<=0}}}
-window.addEventListener('DOMContentLoaded',()=>{pollNoiseFloor();setInterval(pollNoiseFloor,3000);pollCpuTemp();setInterval(pollCpuTemp,3000);pollNoiseFloor();setInterval(pollNoiseFloor,3000);pollCpuTemp();setInterval(pollCpuTemp,3000);let observer=new MutationObserver(updateNavigationBadges);for(let id of ['map-node-count','analyzer-total']){let count=document.getElementById(id);if(count)observer.observe(count,{childList:true,characterData:true,subtree:true})}updateNavigationBadges()});
+window.addEventListener('DOMContentLoaded',()=>{setInterval(()=>{let el=document.getElementById('current-datetime');if(el){let d=new Date();let pad=n=>String(n).padStart(2,'0');let h=d.getHours(),ampm=h>=12?'PM':'AM';h=h%12||12;el.textContent=`${pad(d.getMonth()+1)}/${pad(d.getDate())}/${d.getFullYear()} ${pad(h)}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${ampm}`;}},1000);pollNoiseFloor();setInterval(pollNoiseFloor,1500);pollCpuTemp();setInterval(pollCpuTemp,3000);pollNoiseFloor();setInterval(pollNoiseFloor,1500);pollCpuTemp();setInterval(pollCpuTemp,3000);let observer=new MutationObserver(updateNavigationBadges);for(let id of ['map-node-count','analyzer-total']){let count=document.getElementById(id);if(count)observer.observe(count,{childList:true,characterData:true,subtree:true})}updateNavigationBadges()});
 let mapNodes=[];
 let dashboardMap=null;
 let mapMarkers=null;
@@ -9603,7 +9603,7 @@ async def noise_floor_handler(request):
     if not meshcore_instance or not app_state["is_connected"]:
         return web.json_response({"connected": False}, status=503)
     cached = app_state.get("noise_floor")
-    if isinstance(cached, dict) and (time.time() - float(cached.get("time") or 0)) < 8.0:
+    if isinstance(cached, dict) and (time.time() - float(cached.get("time") or 0)) < 1.5:
         return web.json_response({"connected": True, **cached})
     method = getattr(meshcore_instance.commands, "get_stats_radio", None)
     if method is None:
