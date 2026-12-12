@@ -6120,6 +6120,7 @@ function renderLmRxLog(){
 }
 async function refreshLiveMapFeeds(){
   try{
+    if(typeof peers==='function'&&(!Array.isArray(mapNodes)||!mapNodes.length)){await peers().catch(()=>{});}
     let [rFeed,rPeers]=await Promise.all([
       fetch('/api/livemap-feed').catch(()=>null),
       fetch('/api/peers').catch(()=>null)
@@ -6159,6 +6160,10 @@ async function refreshLiveMapFeeds(){
       lmFeedData.local_chatter=chMsgs;
     }
   }catch(e){}
+  if(Array.isArray(lmFeedData.saved_nodes)&&lmFeedData.saved_nodes.length){try{localStorage.setItem('mc_cached_nodes',JSON.stringify(lmFeedData.saved_nodes));}catch(e){}}
+  else{try{let c=JSON.parse(localStorage.getItem('mc_cached_nodes')||'[]');if(c.length)lmFeedData.saved_nodes=c;}catch(e){}}
+  if(Array.isArray(lmFeedData.rx_items)&&lmFeedData.rx_items.length){try{localStorage.setItem('mc_cached_rx',JSON.stringify(lmFeedData.rx_items.slice(0,100)));}catch(e){}}
+  else{try{let rx=JSON.parse(localStorage.getItem('mc_cached_rx')||'[]');if(rx.length)lmFeedData.rx_items=rx;}catch(e){}}
   renderLmChatter();renderLmMyNodes();renderLmRxLog();
 }
 function openLiveMap(){let fr=document.getElementById('livemap-frame');if(fr&&(!fr.src||fr.src==='about:blank'))fr.src='http://'+location.hostname+':47320/';refreshLiveMapFeeds();if(!lmPollTimer)lmPollTimer=setInterval(refreshLiveMapFeeds,15000);}function reloadLiveMap(){let fr=document.getElementById('livemap-frame');if(fr)fr.src='http://'+location.hostname+':47320/?_='+Date.now();}async function startOpenWebRx(){let btn=document.getElementById('owrx-start-btn'),st=document.getElementById('owrx-status'),fr=document.getElementById('owrx-frame');if(btn)btn.disabled=true;if(st)st.textContent='Pausing NOAA SAME monitor and starting OpenWebRX+ on port 8073...';try{let r=await fetch('/api/openwebrx/start',{method:'POST'}),d=await r.json();if(!r.ok)throw new Error(d.error||'Failed to start OpenWebRX+');if(fr){fr.hidden=false;fr.src='http://'+location.hostname+':8073/';}if(st)st.textContent='OpenWebRX+ running on :8073 (NOAA SAME paused). Click Stop when finished to resume NOAA alerts.';}catch(e){if(st)st.textContent='Error: '+e.message;}finally{if(btn)btn.disabled=false;}}
