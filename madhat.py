@@ -3477,10 +3477,10 @@ def handle_interactive_personality(sender_id, prompt):
             return "Cancelled personality change."
 
     wants_menu = bool(
-        re.fullmatch(
-            r"(?:/personality|(?:i\s+want\s+to\s+|can\s+you\s+|please\s+)?(?:change|switch|set|update|show|check|what\s+is|whats)\s+(?:your\s+|active\s+|current\s+)?personality(?:\s+(?:do\s+you\s+have|is\s+active|options|list|menu))?)",
-            low,
-        )
+        low == "personality"
+        or low == "/personality"
+        or re.search(r"\b(?:change|switch|set|update|select|pick|choose)\b.*\bpersonality\b", low)
+        or re.search(r"\b(?:what|which|show|check|tell|current|active)\b.*\bpersonality\b", low)
     )
     if wants_menu:
         PENDING_PERSONALITY_MENU.add(sid)
@@ -3860,9 +3860,12 @@ async def handle_incoming_message(event):
 
     if not _is_bot_reply_allowed("room" if _is_room else "node", resolved_sender):
         return
-    reply = await handle_mesh_probe(query_text, str(sender), packet, info)
+    _dm_sid = f"{resolved_sender}:{room_sender}" if room_sender else sender
+    reply = handle_interactive_personality(_dm_sid, query_text)
     if reply is None:
-        reply = await generate_ai_response(f"{resolved_sender}:{room_sender}" if room_sender else sender, query_text)
+        reply = await handle_mesh_probe(query_text, str(sender), packet, info)
+    if reply is None:
+        reply = await generate_ai_response(_dm_sid, query_text)
     if _is_room and room_sender and reply:
         if isinstance(reply, SingleMessage):
             if not str(reply).startswith(f"@[{room_sender}]"):
