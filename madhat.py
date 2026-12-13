@@ -1974,7 +1974,7 @@ async def _noaa_exact_hms_loop(get_config_fn, send_channel_fn):
         if time.time() >= _NEXT_NOAA_RUN_TS:
             _NEXT_NOAA_RUN_TS = _compute_next_noaa_ts(noaa_cfg, total_secs, force_reset=True)
             try:
-                subprocess.run(["sudo", "-n", "systemctl", "stop", "noaa-same.service"], capture_output=True)
+                subprocess.run(["systemctl", "is-active", "--quiet", "noaa-same.service"]).returncode == 0 and subprocess.run(["sudo", "-n", "systemctl", "stop", "noaa-same.service"], capture_output=True)
                 await trigger_noaa_now(cfg, send_channel_fn)
             except Exception as _e:
                 log_to_dash(f"NOAA scheduled capture error: {_e}")
@@ -10374,7 +10374,7 @@ async def sdr_stream_handler(request):
 
     await _stop_sdr_stream_proc()
     try:
-        subprocess.run(["sudo", "-n", "systemctl", "stop", "noaa-same.service"], capture_output=True)
+        subprocess.run(["systemctl", "is-active", "--quiet", "noaa-same.service"]).returncode == 0 and subprocess.run(["sudo", "-n", "systemctl", "stop", "noaa-same.service"], capture_output=True)
         subprocess.run(["sudo", "-n", "pkill", "-9", "-x", "rtl_fm"], capture_output=True)
         await asyncio.sleep(0.4)
     except Exception:
@@ -10437,7 +10437,7 @@ async def sdr_scan_handler(request):
 
     await _stop_sdr_stream_proc()
     try:
-        subprocess.run(["sudo", "-n", "systemctl", "stop", "noaa-same.service"], capture_output=True)
+        subprocess.run(["systemctl", "is-active", "--quiet", "noaa-same.service"]).returncode == 0 and subprocess.run(["sudo", "-n", "systemctl", "stop", "noaa-same.service"], capture_output=True)
         await asyncio.sleep(0.3)
         proc = await asyncio.create_subprocess_exec(
             "rtl_power", "-f", span, "-g", str(gain), "-i", "1", "-1", "-",
@@ -10466,7 +10466,7 @@ async def sdr_scan_handler(request):
 
 async def openwebrx_start_handler(request):
     await _stop_sdr_stream_proc()
-    subprocess.run(["sudo", "-n", "systemctl", "stop", "noaa-same.service"], capture_output=True)
+    subprocess.run(["systemctl", "is-active", "--quiet", "noaa-same.service"]).returncode == 0 and subprocess.run(["sudo", "-n", "systemctl", "stop", "noaa-same.service"], capture_output=True)
     subprocess.run(["sudo", "-n", "pkill", "-9", "-x", "rtl_fm"], capture_output=True)
     await asyncio.sleep(0.4)
     res = subprocess.run(["sudo", "-n", "systemctl", "start", "openwebrx"], capture_output=True, text=True)
