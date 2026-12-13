@@ -5001,6 +5001,20 @@ async def connect_hardware():
             
             log_to_dash("Hardware interface successfully linked and active.")
             asyncio.create_task(auto_relogin_saved_rooms())
+            if not app_state.get("_room_sync_loop_started"):
+                app_state["_room_sync_loop_started"] = True
+                async def _room_sync_keepalive():
+                    while True:
+                        await asyncio.sleep(30)
+                        try:
+                            r_pws = app_config.get("room_passwords") or {}
+                            synced = app_state.get("synced_rooms") or set()
+                            for _pk in list(r_pws.keys()):
+                                if str(_pk).strip().lower() not in synced:
+                                    await auto_relogin_saved_rooms(str(_pk).strip().lower())
+                        except Exception:
+                            pass
+                asyncio.create_task(_room_sync_keepalive())
             if not getattr(app_state, "_room_sync_loop_started", False):
                 async def _room_sync_keepalive():
                     while True:
@@ -8920,6 +8934,9 @@ async def manage_contact_handler(request):
             login_ok_type = getattr(EventType, "LOGIN_SUCCESS", None)
             login_fail_type = getattr(EventType, "LOGIN_FAILED", None)
 
+            pk_saved_lookup = str(contact.get("public_key") or data.get("target") or "").strip().lower()
+            if not password and peer_type == 3:
+                password = str((app_config.get("room_passwords") or {}).get(pk_saved_lookup) or "").strip()
             pk_saved_lookup = str(contact.get("public_key") or data.get("target") or "").strip().lower()
             if not password and peer_type == 3:
                 password = str((app_config.get("room_passwords") or {}).get(pk_saved_lookup) or "").strip()
