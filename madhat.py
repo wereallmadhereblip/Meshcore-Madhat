@@ -3430,7 +3430,70 @@ def _debian_trixie_terminal_summary(prompt: str, sender_id, error: Exception | N
     except Exception as _fallback_err:
         return f"Debian 13 (Trixie) server {socket.gethostname()}: online and connected to MeshCore ({_fallback_err})."
 
+PENDING_PERSONALITY_MENU = set()
+PERSONALITY_MENU_CHOICES = [
+    ("1", "default", "Default"),
+    ("2", "tars", "TARS"),
+    ("3", "costanza", "George Costanza"),
+    ("4", "stewie", "Stewie Griffin"),
+]
+
+def _personality_label(key: str) -> str:
+    k = normalize_personality_key(key)
+    for _, code, label in PERSONALITY_MENU_CHOICES:
+        if code == k:
+            return label
+    return "Default"
+
+def _apply_personality_choice(key: str) -> str:
+    global app_config, bot_settings
+    norm = normalize_personality_key(key)
+    updated_config = {
+        **app_config,
+        "bot": {
+            **bot_settings,
+            "personality": norm,
+        },
+    }
+    write_app_config(updated_config)
+    app_config = updated_config
+    bot_settings = {**bot_settings, "personality": norm}
+    save_bot_settings(bot_settings)
+    log_to_dash(f"Personality changed via chat to {norm}")
+    return f"Personality changed to {_personality_label(norm)} and saved to dashboard!"
+
+def handle_interactive_personality(sender_id, prompt):
+    raw = str(prompt or "").strip()
+    low = re.sub(r"[?!.,]+$", "", raw.lower()).strip()
+    sid = str(sender_id or "default")
+
+    if sid in PENDING_PERSONALITY_MENU:
+        for num, code, _ in PERSONALITY_MENU_CHOICES:
+            if low == num or low == f"option {num}" or low == code or code in low.split():
+                PENDING_PERSONALITY_MENU.discard(sid)
+                return _apply_personality_choice(code)
+        if low in {"cancel", "exit", "nevermind", "never mind"}:
+            PENDING_PERSONALITY_MENU.discard(sid)
+            return "Cancelled personality change."
+
+    wants_menu = bool(
+        re.fullmatch(
+            r"(?:/personality|(?:i\s+want\s+to\s+|can\s+you\s+|please\s+)?(?:change|switch|set|update|show|check|what\s+is|whats)\s+(?:your\s+|active\s+|current\s+)?personality(?:\s+(?:do\s+you\s+have|is\s+active|options|list|menu))?)",
+            low,
+        )
+    )
+    if wants_menu:
+        PENDING_PERSONALITY_MENU.add(sid)
+        cur = _personality_label(bot_settings.get("personality", "default"))
+        opts = " ".join(f"{n}. {lbl}" for n, _, lbl in PERSONALITY_MENU_CHOICES)
+        return f"Current personality: {cur}. Reply with a number to switch: {opts}"
+    return None
+
 async def generate_ai_response(sender_id, prompt, allow_settings_update=True):
+    personality_reply = handle_interactive_personality(sender_id, prompt)
+    if personality_reply is not None:
+        return personality_reply
+
     command_reply = await handle_slash_command(sender_id, prompt, allow_settings_update)
     if command_reply is not None:
         return command_reply
