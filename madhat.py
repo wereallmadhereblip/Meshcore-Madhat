@@ -3464,7 +3464,7 @@ def _apply_personality_choice(key: str) -> str:
     return lbl
 
 def build_personality_ollama_context(sender_id, prompt):
-    """Handle personality queries/changes and return (extra_system_instruction, fallback_text) for Ollama."""
+    """Handle personality queries/changes and return (extra_system_instruction, guaranteed_suffix) for Ollama."""
     raw = str(prompt or "").strip()
     low = re.sub(r"[?!.,#]+$", "", raw.lower()).strip()
     sid = str(sender_id or "default")[:12].lower()
@@ -3489,17 +3489,16 @@ def build_personality_ollama_context(sender_id, prompt):
                 PENDING_PERSONALITY_MENU.clear()
                 new_lbl = _apply_personality_choice(code)
                 sys_hint = (
-                    f"IMPORTANT ACTION COMPLETED: You just switched your active personality to {new_lbl} "
-                    f"and saved it to the dashboard. Respond naturally in your brand-new {new_lbl} voice, "
-                    f"explicitly confirming that your personality was successfully changed to {new_lbl}."
+                    f"Write ONE short, unique in-character sentence (under 90 characters) greeting the user in your brand-new {new_lbl} voice. "
+                    f"Do NOT list options or numbers."
                 )
-                fallback = f"Switched my personality to {new_lbl} and saved it to your dashboard!"
-                return sys_hint, fallback
+                suffix = f"[Personality changed to: {new_lbl} — saved to dashboard]"
+                return sys_hint, suffix
         if low in {"cancel", "exit", "nevermind", "never mind"}:
             PENDING_PERSONALITY_MENU.clear()
             return (
-                "The user cancelled changing your personality. Acknowledge this briefly in character.",
-                "No problem — keeping my current personality.",
+                "Write one brief in-character sentence saying you are keeping your current personality.",
+                "[Kept current personality]",
             )
 
     wants_change = bool(
@@ -3514,12 +3513,11 @@ def build_personality_ollama_context(sender_id, prompt):
         cur = _personality_label(bot_settings.get("personality", "default"))
         opts = " ".join(f"{n}. {lbl}" for n, _, lbl in PERSONALITY_MENU_CHOICES)
         sys_hint = (
-            f"IMPORTANT CONTEXT: Your current active personality on the dashboard is '{cur}'. "
-            f"Answer the user's question naturally and uniquely in character, tell them your current personality is {cur}, "
-            f"and invite them to reply with a number to switch using this exact numbered list: {opts}"
+            f"Write ONE short, natural, unique conversational sentence (under 100 characters) acknowledging the user's question "
+            f"and asking which personality they want. Do NOT invent personality names or numbers."
         )
-        fallback = f"I am currently set to {cur}. Reply with a number to switch: {opts}"
-        return sys_hint, fallback
+        suffix = f"Current: {cur}. Reply with a number: {opts}"
+        return sys_hint, suffix
 
     return None, None
 
@@ -3608,6 +3606,8 @@ async def generate_ai_response(sender_id, prompt, allow_settings_update=True):
         reply = re.sub(r'\([^()]{1,120}\)', ' ', reply)
         reply = re.sub(r'[`*_#]+', '', reply).strip()
         reply = re.sub(r'\s+', ' ', reply).strip()
+        if _personality_fallback:
+            reply = f"{reply} {_personality_fallback}".strip()
         reply = limit_ai_reply(reply, reply_limit)
         history.append({"role": "assistant", "content": reply})
         return reply
