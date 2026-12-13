@@ -3459,16 +3459,17 @@ def _apply_personality_choice(key: str) -> str:
     app_config = updated_config
     bot_settings = {**bot_settings, "personality": norm}
     save_bot_settings(bot_settings)
-    log_to_dash(f"Personality changed via chat to {_personality_label(norm)} ({norm})")
-    return f"Done! Switched my personality to {_personality_label(norm)} and saved it to your dashboard."
+    lbl = _personality_label(norm)
+    log_to_dash(f"Personality changed via chat to {lbl} ({norm})")
+    return lbl
 
-def handle_interactive_personality(sender_id, prompt):
+def build_personality_ollama_context(sender_id, prompt):
+    """Handle personality queries/changes and return (extra_system_instruction, fallback_text) for Ollama."""
     raw = str(prompt or "").strip()
     low = re.sub(r"[?!.,#]+$", "", raw.lower()).strip()
     sid = str(sender_id or "default")[:12].lower()
     now = time.time()
 
-    # Expire stale menu prompts after 5 minutes
     for k, ts in list(PENDING_PERSONALITY_MENU.items()):
         if now - ts > 300:
             PENDING_PERSONALITY_MENU.pop(k, None)
@@ -3486,32 +3487,44 @@ def handle_interactive_personality(sender_id, prompt):
                 or (normalize_personality_key(low) == code and low not in {"default", "1"})
             ):
                 PENDING_PERSONALITY_MENU.clear()
-                return _apply_personality_choice(code)
+                new_lbl = _apply_personality_choice(code)
+                sys_hint = (
+                    f"IMPORTANT ACTION COMPLETED: You just switched your active personality to {new_lbl} "
+                    f"and saved it to the dashboard. Respond naturally in your brand-new {new_lbl} voice, "
+                    f"explicitly confirming that your personality was successfully changed to {new_lbl}."
+                )
+                fallback = f"Switched my personality to {new_lbl} and saved it to your dashboard!"
+                return sys_hint, fallback
         if low in {"cancel", "exit", "nevermind", "never mind"}:
             PENDING_PERSONALITY_MENU.clear()
-            return "No problem — keeping my current personality."
+            return (
+                "The user cancelled changing your personality. Acknowledge this briefly in character.",
+                "No problem — keeping my current personality.",
+            )
 
-    wants_menu = bool(
+    wants_change = bool(
         low in {"personality", "/personality"}
         or re.search(r"\b(?:change|switch|set|update|select|pick|choose)\b.*\bpersonality\b", low)
-        or re.search(r"\b(?:what|which|show|check|tell|current|active)\b.*\bpersonality\b", low)
     )
-    if wants_menu:
+    wants_check = bool(
+        re.search(r"\b(?:what|which|show|check|tell|current|active)\b.*\bpersonality\b", low)
+    )
+    if wants_change or wants_check:
         PENDING_PERSONALITY_MENU[sid] = now
         cur = _personality_label(bot_settings.get("personality", "default"))
         opts = " ".join(f"{n}. {lbl}" for n, _, lbl in PERSONALITY_MENU_CHOICES)
-        openers = [
-            f"Yes! Right now I am using {cur}. Which personality do you want? {opts}",
-            f"Sure thing — I am currently set to {cur}. Which one would you like? {opts}",
-            f"Happy to switch! Active personality is {cur}. Pick one: {opts}",
-        ]
-        return random.choice(openers)
-    return None
+        sys_hint = (
+            f"IMPORTANT CONTEXT: Your current active personality on the dashboard is '{cur}'. "
+            f"Answer the user's question naturally and uniquely in character, tell them your current personality is {cur}, "
+            f"and invite them to reply with a number to switch using this exact numbered list: {opts}"
+        )
+        fallback = f"I am currently set to {cur}. Reply with a number to switch: {opts}"
+        return sys_hint, fallback
+
+    return None, None
 
 async def generate_ai_response(sender_id, prompt, allow_settings_update=True):
-    personality_reply = handle_interactive_personality(sender_id, prompt)
-    if personality_reply is not None:
-        return personality_reply
+    _personality_sys_hint, _personality_fallback = build_personality_ollama_context(sender_id, prompt)
 
     command_reply = await handle_slash_command(sender_id, prompt, allow_settings_update)
     if command_reply is not None:
@@ -3566,6 +3579,7 @@ async def generate_ai_response(sender_id, prompt, allow_settings_update=True):
         "Do NOT output status cards, system dumps, backticks, or markdown bullet lists—write smooth plain sentences only. "
         f"Summarize your response so it fits cleanly across 2 to 6 short mesh-radio packets (between 200 and {max(300, reply_limit)} characters total). "
         "You have no internet access, so say so briefly if asked for live news, scores, or prices."
+        + (f" {_personality_sys_hint}" if _personality_sys_hint else "")
     )
     try:
         loop = asyncio.get_running_loop()
@@ -3819,7 +3833,7 @@ async def handle_incoming_message(event):
         q for prefix, q in list(cli_reply_waiters.items())
         if sender_lc.startswith(prefix) or prefix.startswith(sender_lc)
     ]
-    if packet.get("txt_type") == 1 or matched_waiters:
+    if packet.get("txt_type") == 1 or (matched_waiters and not PENDING_PERSONALITY_MENU):
         for q in matched_waiters:
             q.put_nowait(text)
         return
@@ -3880,9 +3894,7 @@ async def handle_incoming_message(event):
     if not _is_bot_reply_allowed("room" if _is_room else "node", resolved_sender):
         return
     _dm_sid = f"{resolved_sender}:{room_sender}" if room_sender else sender
-    reply = handle_interactive_personality(_dm_sid, query_text)
-    if reply is None:
-        reply = await handle_mesh_probe(query_text, str(sender), packet, info)
+    reply = None if PENDING_PERSONALITY_MENU else await handle_mesh_probe(query_text, str(sender), packet, info)
     if reply is None:
         reply = await generate_ai_response(_dm_sid, query_text)
     if _is_room and room_sender and reply:
