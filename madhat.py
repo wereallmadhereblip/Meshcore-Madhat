@@ -3432,10 +3432,10 @@ def _debian_trixie_terminal_summary(prompt: str, sender_id, error: Exception | N
 
 PENDING_PERSONALITY_MENU = set()
 PERSONALITY_MENU_CHOICES = [
-    ("1", "default", "Default"),
-    ("2", "tars", "TARS"),
-    ("3", "costanza", "George Costanza"),
-    ("4", "stewie", "Stewie Griffin"),
+    ("1", "default", "Helpful Relay Operator (Default)"),
+    ("2", "tars", "Dry-Wit Tactical AI"),
+    ("3", "costanza", "Neurotic Overthinker"),
+    ("4", "stewie", "Posh Evil Mastermind"),
 ]
 
 def _personality_label(key: str) -> str:
@@ -3468,8 +3468,8 @@ def handle_interactive_personality(sender_id, prompt):
     sid = str(sender_id or "default")
 
     if sid in PENDING_PERSONALITY_MENU:
-        for num, code, _ in PERSONALITY_MENU_CHOICES:
-            if low == num or low == f"option {num}" or low == code or code in low.split():
+        for num, code, label in PERSONALITY_MENU_CHOICES:
+            if low == num or low == f"option {num}" or low == code or code in low.split() or normalize_personality_key(low) == code and low not in {"default", "1"} or low == label.lower():
                 PENDING_PERSONALITY_MENU.discard(sid)
                 return _apply_personality_choice(code)
         if low in {"cancel", "exit", "nevermind", "never mind"}:
@@ -7424,7 +7424,7 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 <section id="settings-bot-panel" class="settings-tab-panel" hidden>
 <form class="settings-grid" onsubmit="saveBotSettings(event)">
 <div class="settings-item"><label for="bot-name">Bot name</label><input id="bot-name" name="name" maxlength="40" required><p class="settings-description">Shown as the reply prefix in channel messages.</p></div>
-<div class="settings-item"><label for="bot-personality">Personality</label><select id="bot-personality" name="personality"><option value="default">Helpful Relay Operator (Default)</option><option value="tars">Dry-Wit Tactical AI</option><option value="costanza">Neurotic Overthinker</option><option value="stewie">Posh Evil Mastermind</option></select><p class="settings-description">Character voice for AI chat and ping/test/path replies. Admins can also DM /settings personality tars|costanza|stewie|default.</p></div>
+<div class="settings-item"><label for="bot-personality">Personality</label><select id="bot-personality" name="personality"><option value="default">Helpful Relay Operator (Default)</option><option value="tars">Dry-Wit Tactical AI</option><option value="costanza">Neurotic Overthinker</option><option value="stewie">Posh Evil Mastermind</option></select><p class="settings-description">Character voice for AI chat and ping/test/path replies. You can also say "change personality" in chat or DM /settings personality default|tars|costanza|stewie.</p></div>
 <div class="settings-item"><label><input type="checkbox" id="bot-greet-new-users" onchange="saveGreetingSetting(this.checked)"> Greet new users</label><p class="settings-description">Send /greet on in the channel where you want greetings sent. Off by default.</p></div>
 <div class="settings-item"><label for="bot-response-length">Response length</label><select id="bot-response-length" name="response_length"><option value="short">Short (up to 3 packets)</option><option value="medium">Medium (up to 6 packets)</option><option value="long">Long (up to 12 packets)</option></select><p class="settings-description">Caps how many mesh-radio packets a direct message or channel reply can use, so long answers don't flood the network.</p></div>
 <div class="settings-item" style="grid-column:1 / -1"><label for="bot-reply-target-search">Bot Auto-Reply Targets (Channels, Room Servers &amp; Nodes)</label><p class="settings-description">Choose which channels, room servers, or nodes the bot responds to. Leave empty to allow all.</p><div id="bot-reply-selected-targets" style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0"></div><div style="position:relative"><input id="bot-reply-target-search" autocomplete="off" placeholder="Search channels, room servers, or nodes to allow..." oninput="renderBotReplyTargetSuggestions()" onfocus="renderBotReplyTargetSuggestions()"><div id="bot-reply-target-suggestions" hidden style="margin-top:4px;max-height:190px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;background:var(--panel-bg);padding:4px;display:flex;flex-direction:column;gap:4px"></div></div></div>
