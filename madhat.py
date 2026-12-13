@@ -9771,7 +9771,7 @@ async def noise_floor_handler(request):
                     "time": time.time(),
                 }
     except Exception as error:
-        log_to_dash(f"Noise floor read failed: {error}")
+        pass
     return web.json_response({"connected": True, **(app_state.get("noise_floor") or {})})
 
 
