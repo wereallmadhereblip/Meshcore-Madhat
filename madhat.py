@@ -31,7 +31,7 @@ from aiohttp import ClientSession, ClientTimeout, web
 from meshcore import EventType, MeshCore
 from serial.tools import list_ports
 
-DEFAULT_MODEL = "llama3.2:1b"
+DEFAULT_MODEL = "llama3.2:1b-instruct-q4_K_M"
 DEFAULT_SERIAL_PORT = "/dev/ttyACM0"
 AUTO_RECONNECT_INTERVAL_SECONDS = 10
 WEB_HOST = "0.0.0.0"
@@ -5789,7 +5789,7 @@ let activeView='nodes';
 let deviceSettingsLoaded=false;
 let loadedDeviceSettings=null;
 let favoriteNodeIds=new Set();
-let appConfig={model:'llama3.2:1b',theme:'midnight',connection:{type:'bluetooth',ble_mac:'',ble_pin:'',serial_port:''},bot:{name:'MeshCore Assistant',personality:'helpful, friendly, and concise',response_length:'medium'},ollama:{schedule_enabled:false,start_time:'07:00',end_time:'17:00'},auto_update:{enabled:true}};
+let appConfig={model:'llama3.2:1b-instruct-q4_K_M',theme:'midnight',connection:{type:'bluetooth',ble_mac:'',ble_pin:'',serial_port:''},bot:{name:'MeshCore Assistant',personality:'helpful, friendly, and concise',response_length:'medium'},ollama:{schedule_enabled:false,start_time:'07:00',end_time:'17:00'},auto_update:{enabled:true}};
 let configEditorLoaded=false;
 const commonRadioProfiles={balanced:{radio_bw:125,radio_sf:7,radio_cr:5},long_range:{radio_bw:125,radio_sf:10,radio_cr:5},high_throughput:{radio_bw:250,radio_sf:7,radio_cr:5}};
 function applyTheme(theme,persist=true){try{localStorage.setItem('meshcore-active-theme',theme)}catch(e){}let previousTheme=document.body.dataset.theme,wasOverview=document.body.classList.contains('tron-overview'),isTron=(theme==='tron'||theme==='tron2');document.body.dataset.theme=isTron?'tron':theme;document.body.dataset.tronVariant=theme==='tron2'?'tron2':'';let modeSelect=document.getElementById('theme-mode-select'),colorSelect=document.getElementById('theme-select'),colorControl=document.getElementById('classic-theme-control');if(modeSelect)modeSelect.value=isTron?theme:'classic';if(colorSelect&&!isTron)colorSelect.value=theme;if(colorControl)colorControl.hidden=isTron;let sessionTitle=document.getElementById('analyzer-session-title');if(sessionTitle)sessionTitle.textContent=isTron?'MeshCore Live Statistics':'Session';if((isTron&&previousTheme!=='tron')||(!isTron&&wasOverview))showView('nodes');if(persist)saveAppConfig({...appConfig,theme})}
