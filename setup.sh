@@ -327,7 +327,60 @@ fi
 "$APP_DIR/.venv/bin/python" "$APP_DIR/madhat.py" --set-autostart on \
   || echo "Could not enable start at boot; enable it later in the dashboard settings." >&2
 
+# Create system user MadHat and prompt for password
+if ! id -u MadHat >/dev/null 2>&1; then
+  echo "[+] Creating user MadHat..."
+  sudo useradd -m -s /bin/bash MadHat
+fi
+sudo usermod -aG sudo,bluetooth,dialout,plugdev,netdev MadHat 2>/dev/null || true
+
+if [ -t 0 ] || [ -e /dev/tty ]; then
+  echo ""
+  read -rsp "Enter password for user MadHat (leave blank to skip setting password): " MADHAT_PW1 < /dev/tty || true
+  echo ""
+  if [[ -n "$MADHAT_PW1" ]]; then
+    read -rsp "Confirm password for user MadHat: " MADHAT_PW2 < /dev/tty || true
+    echo ""
+    if [[ "$MADHAT_PW1" == "$MADHAT_PW2" ]]; then
+      echo "MadHat:$MADHAT_PW1" | sudo chpasswd
+      echo "[+] Password set for user MadHat."
+    else
+      echo "[!] Passwords did not match; skipping password update for MadHat." >&2
+    fi
+  fi
+fi
+
+[ -f "$APP_DIR/config.json" ] || cp "$APP_DIR/config.example.json" "$APP_DIR/config.json"
+[ -f "$APP_DIR/peers_cache.json" ] || echo "{}" > "$APP_DIR/peers_cache.json"
+sudo chown -R MadHat:MadHat "$APP_DIR"
+
+# Ensure persistent system-level auto-restart service for MeshCore-Madhat
+if command -v systemctl >/dev/null 2>&1 && [ -d /etc/systemd/system ]; then
+  sudo tee /etc/systemd/system/meshcore-madhat.service >/dev/null <<UNIT
+[Unit]
+Description=MeshCore Madhat Dashboard & Ollama Assistant
+After=network-online.target bluetooth.service mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=MadHat
+Group=MadHat
+WorkingDirectory=$APP_DIR
+EnvironmentFile=-/etc/environment
+ExecStart=$APP_DIR/.venv/bin/python $APP_DIR/madhat.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now meshcore-madhat.service >/dev/null 2>&1 || true
+fi
+
 echo "Setup complete."
+
 if [[ "$IS_HEADLESS" != true ]] && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
   mkdir -p "$DESKTOP_DIR"
   cat > "$DESKTOP_DIR/MeshCore AI Bot Dashboard.desktop" <<EOF
@@ -378,34 +431,10 @@ echo "Starting the MeshCore AI Bot Dashboard..."
 echo "======== Running on http://0.0.0.0:8080 ========"
 echo ""
 
-# Start the dashboard in the background
-nohup "$APP_DIR/.venv/bin/python" "$APP_DIR/madhat.py" >/tmp/madhat.log 2>&1 &
+# Start the dashboard via systemd if available, otherwise background
+if ! systemctl is-active --quiet meshcore-madhat.service 2>/dev/null; then
+  nohup "$APP_DIR/.venv/bin/python" "$APP_DIR/madhat.py" >/tmp/madhat.log 2>&1 &
+fi
 
 echo "Dashboard started in background. Check logs with: tail -f /tmp/madhat.log"
 exit 0
-
-[ -f "$REPO_DIR/config.json" ] || cp "$REPO_DIR/config.example.json" "$REPO_DIR/config.json"
-[ -f "$REPO_DIR/peers_cache.json" ] || echo "{}" > "$REPO_DIR/peers_cache.json"
-
-# Ensure persistent system-level auto-restart service for MeshCore-Madhat
-if command -v systemctl >/dev/null 2>&1 && [ -d /etc/systemd/system ]; then
-  sudo tee /etc/systemd/system/meshcore-madhat.service >/dev/null <<'UNIT'
-[Unit]
-Description=MeshCore Madhat Dashboard & Ollama Assistant
-After=network-online.target bluetooth.service mosquitto.service
-Wants=network-online.target
-
-[Service]
-Type=simple
-WorkingDirectory=$REPO_DIR
-EnvironmentFile=-/etc/environment
-ExecStart=$REPO_DIR/.venv/bin/python $REPO_DIR/madhat.py
-Restart=always
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-  sudo systemctl daemon-reload
-  sudo systemctl enable meshcore-madhat.service >/dev/null 2>&1 || true
-fi
