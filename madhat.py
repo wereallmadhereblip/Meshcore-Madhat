@@ -3430,7 +3430,7 @@ def _debian_trixie_terminal_summary(prompt: str, sender_id, error: Exception | N
     except Exception as _fallback_err:
         return f"Debian 13 (Trixie) server {socket.gethostname()}: online and connected to MeshCore ({_fallback_err})."
 
-PENDING_PERSONALITY_MENU = set()
+PENDING_PERSONALITY_MENU = {}
 PERSONALITY_MENU_CHOICES = [
     ("1", "default", "Helpful Relay Operator (Default)"),
     ("2", "tars", "Dry-Wit Tactical AI"),
@@ -3443,7 +3443,7 @@ def _personality_label(key: str) -> str:
     for _, code, label in PERSONALITY_MENU_CHOICES:
         if code == k:
             return label
-    return "Default"
+    return "Helpful Relay Operator (Default)"
 
 def _apply_personality_choice(key: str) -> str:
     global app_config, bot_settings
@@ -3459,34 +3459,53 @@ def _apply_personality_choice(key: str) -> str:
     app_config = updated_config
     bot_settings = {**bot_settings, "personality": norm}
     save_bot_settings(bot_settings)
-    log_to_dash(f"Personality changed via chat to {norm}")
-    return f"Personality changed to {_personality_label(norm)} and saved to dashboard!"
+    log_to_dash(f"Personality changed via chat to {_personality_label(norm)} ({norm})")
+    return f"Done! Switched my personality to {_personality_label(norm)} and saved it to your dashboard."
 
 def handle_interactive_personality(sender_id, prompt):
     raw = str(prompt or "").strip()
-    low = re.sub(r"[?!.,]+$", "", raw.lower()).strip()
-    sid = str(sender_id or "default")
+    low = re.sub(r"[?!.,#]+$", "", raw.lower()).strip()
+    sid = str(sender_id or "default")[:12].lower()
+    now = time.time()
 
-    if sid in PENDING_PERSONALITY_MENU:
+    # Expire stale menu prompts after 5 minutes
+    for k, ts in list(PENDING_PERSONALITY_MENU.items()):
+        if now - ts > 300:
+            PENDING_PERSONALITY_MENU.pop(k, None)
+
+    has_pending = (sid in PENDING_PERSONALITY_MENU) or bool(PENDING_PERSONALITY_MENU)
+    if has_pending:
         for num, code, label in PERSONALITY_MENU_CHOICES:
-            if low == num or low == f"option {num}" or low == code or code in low.split() or normalize_personality_key(low) == code and low not in {"default", "1"} or low == label.lower():
-                PENDING_PERSONALITY_MENU.discard(sid)
+            if (
+                low == num
+                or low == f"option {num}"
+                or low == f"number {num}"
+                or low == code
+                or code in low.split()
+                or low == label.lower()
+                or (normalize_personality_key(low) == code and low not in {"default", "1"})
+            ):
+                PENDING_PERSONALITY_MENU.clear()
                 return _apply_personality_choice(code)
         if low in {"cancel", "exit", "nevermind", "never mind"}:
-            PENDING_PERSONALITY_MENU.discard(sid)
-            return "Cancelled personality change."
+            PENDING_PERSONALITY_MENU.clear()
+            return "No problem — keeping my current personality."
 
     wants_menu = bool(
-        low == "personality"
-        or low == "/personality"
+        low in {"personality", "/personality"}
         or re.search(r"\b(?:change|switch|set|update|select|pick|choose)\b.*\bpersonality\b", low)
         or re.search(r"\b(?:what|which|show|check|tell|current|active)\b.*\bpersonality\b", low)
     )
     if wants_menu:
-        PENDING_PERSONALITY_MENU.add(sid)
+        PENDING_PERSONALITY_MENU[sid] = now
         cur = _personality_label(bot_settings.get("personality", "default"))
         opts = " ".join(f"{n}. {lbl}" for n, _, lbl in PERSONALITY_MENU_CHOICES)
-        return f"Current personality: {cur}. Reply with a number to switch: {opts}"
+        openers = [
+            f"Yes! Right now I am using {cur}. Which personality do you want? {opts}",
+            f"Sure thing — I am currently set to {cur}. Which one would you like? {opts}",
+            f"Happy to switch! Active personality is {cur}. Pick one: {opts}",
+        ]
+        return random.choice(openers)
     return None
 
 async def generate_ai_response(sender_id, prompt, allow_settings_update=True):
