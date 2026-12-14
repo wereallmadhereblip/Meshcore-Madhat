@@ -3455,7 +3455,7 @@ def _apply_personality_choice(key: str) -> str:
             "personality": norm,
         },
     }
-    write_app_config(updated_config)
+    CONFIG_FILE_PATH.write_text(json.dumps(updated_config, indent=2) + "\n", encoding="utf-8")
     app_config = updated_config
     bot_settings = {**bot_settings, "personality": norm}
     save_bot_settings(bot_settings)
@@ -3464,60 +3464,63 @@ def _apply_personality_choice(key: str) -> str:
     return lbl
 
 def build_personality_ollama_context(sender_id, prompt):
-    """Handle personality queries/changes and return (extra_system_instruction, guaranteed_suffix) for Ollama."""
-    raw = str(prompt or "").strip()
-    low = re.sub(r"[?!.,#]+$", "", raw.lower()).strip()
-    sid = str(sender_id or "default")[:12].lower()
+    """Return (None, reply) for personality chat, else (None, None)."""
+    low = str(prompt or "").strip().lower().strip("?!.,# ")
+    sid = str(sender_id or "default").lower()
     now = time.time()
 
-    for k, ts in list(PENDING_PERSONALITY_MENU.items()):
+    for k, (_, ts) in list(PENDING_PERSONALITY_MENU.items()):
         if now - ts > 300:
             PENDING_PERSONALITY_MENU.pop(k, None)
 
-    has_pending = (sid in PENDING_PERSONALITY_MENU) or bool(PENDING_PERSONALITY_MENU)
-    if has_pending:
-        for num, code, label in PERSONALITY_MENU_CHOICES:
-            if (
-                low == num
-                or low == f"option {num}"
-                or low == f"number {num}"
-                or low == code
-                or code in low.split()
-                or low == label.lower()
-                or (normalize_personality_key(low) == code and low not in {"default", "1"})
-            ):
-                PENDING_PERSONALITY_MENU.clear()
-                new_lbl = _apply_personality_choice(code)
-                sys_hint = (
-                    f"Write ONE short, unique in-character sentence (under 90 characters) greeting the user in your brand-new {new_lbl} voice. "
-                    f"Do NOT list options or numbers."
-                )
-                suffix = f"[Personality changed to: {new_lbl} — saved to dashboard]"
-                return sys_hint, suffix
-        if low in {"cancel", "exit", "nevermind", "never mind"}:
-            PENDING_PERSONALITY_MENU.clear()
-            return (
-                "Write one brief in-character sentence saying you are keeping your current personality.",
-                "[Kept current personality]",
-            )
+    cur = _personality_label(bot_settings.get("personality", "default")).replace(" (Default)", "")
+    menu = "Which one?\n" + "\n".join(label for _, _, label in PERSONALITY_MENU_CHOICES)
 
-    wants_change = bool(
+    asked = bool(re.match(r"(?:did|have|has)\b.*\bpersonality\b", low))
+    wants_change = not asked and bool(
         low in {"personality", "/personality"}
         or re.search(r"\b(?:change|switch|set|update|select|pick|choose)\b.*\bpersonality\b", low)
     )
-    wants_check = bool(
+    wants_check = asked or bool(
         re.search(r"\b(?:what|which|show|check|tell|current|active)\b.*\bpersonality\b", low)
     )
-    if wants_change or wants_check:
-        PENDING_PERSONALITY_MENU[sid] = now
-        cur = _personality_label(bot_settings.get("personality", "default"))
-        opts = " ".join(f"{n}. {lbl}" for n, _, lbl in PERSONALITY_MENU_CHOICES)
-        sys_hint = (
-            f"Write ONE short, natural, unique conversational sentence (under 100 characters) acknowledging the user's question "
-            f"and asking which personality they want. Do NOT invent personality names or numbers."
-        )
-        suffix = f"Current: {cur}. Reply with a number: {opts}"
-        return sys_hint, suffix
+    direct = re.search(r"\bpersonality\s+to\s+(.+)$", low) if wants_change else None
+    stage = PENDING_PERSONALITY_MENU.pop(sid, (None, 0))[0]
+
+    if direct or stage:
+        names = {
+            "default": {"helpful", "relay", "operator", "default"},
+            "tars": {"dry", "wit", "tactical", "tactial"},
+            "costanza": {"neurotic", "overthinker"},
+            "stewie": {"posh", "evil", "mastermind"},
+        }
+        filler = {"the", "a", "ai", "one", "please", "i", "want", "pick", "choose"}
+        choice = direct.group(1) if direct else low
+        words = set(re.findall(r"[a-z]+", choice)) - filler
+        for num, code, label in PERSONALITY_MENU_CHOICES:
+            if choice.strip() == num or (words and words <= names[code]):
+                name = _apply_personality_choice(code).replace(" (Default)", "")
+                return None, f"Done. I'm now the {name}."
+
+    if stage:
+        said = low.replace(",", " ").split()
+        first = said[0] if said else ""
+        if first in {"no", "nope", "nah", "cancel", "nevermind"}:
+            return None, f"Okay, I'll stay the {cur}."
+        if stage == "confirm" and first in {"yes", "y", "yeah", "yep", "yup", "sure", "ok", "okay"}:
+            PENDING_PERSONALITY_MENU[sid] = ("choose", now)
+            return None, menu
+        if (stage == "choose" and len(said) <= 4 and not (wants_change or wants_check)
+                and first.lstrip("/") not in {"ping", "test", "path", "wx", "weather", "help"}):
+            PENDING_PERSONALITY_MENU[sid] = ("choose", now)
+            return None, "Sorry, " + menu[0].lower() + menu[1:]
+
+    if wants_change:
+        PENDING_PERSONALITY_MENU[sid] = ("choose", now)
+        return None, menu
+    if wants_check:
+        PENDING_PERSONALITY_MENU[sid] = ("confirm", now)
+        return None, f"I'm currently the {cur}. Do you want to change my personality?"
 
     return None, None
 
@@ -3527,6 +3530,9 @@ async def generate_ai_response(sender_id, prompt, allow_settings_update=True):
     command_reply = await handle_slash_command(sender_id, prompt, allow_settings_update)
     if command_reply is not None:
         return command_reply
+
+    if _personality_fallback and not _personality_sys_hint:
+        return _personality_fallback
 
     if allow_settings_update:
         greeting_reply = update_greeting_setting_from_message(prompt)
@@ -3606,12 +3612,6 @@ async def generate_ai_response(sender_id, prompt, allow_settings_update=True):
         reply = re.sub(r'\([^()]{1,120}\)', ' ', reply)
         reply = re.sub(r'[`*_#]+', '', reply).strip()
         reply = re.sub(r'\s+', ' ', reply).strip()
-        if _personality_fallback:
-            reply = f"{reply} {_personality_fallback}".strip()
-        if _personality_fallback:
-            reply = f"{reply} {_personality_fallback}".strip()
-        if _personality_fallback:
-            reply = f"{reply} {_personality_fallback}".strip()
         if _personality_fallback:
             reply = f"{reply} {_personality_fallback}".strip()
         reply = limit_ai_reply(reply, reply_limit)
@@ -3839,7 +3839,7 @@ async def handle_incoming_message(event):
         q for prefix, q in list(cli_reply_waiters.items())
         if sender_lc.startswith(prefix) or prefix.startswith(sender_lc)
     ]
-    if packet.get("txt_type") == 1 or (matched_waiters and not PENDING_PERSONALITY_MENU):
+    if packet.get("txt_type") == 1 or (matched_waiters and sender_lc not in PENDING_PERSONALITY_MENU):
         for q in matched_waiters:
             q.put_nowait(text)
         return
@@ -3900,7 +3900,7 @@ async def handle_incoming_message(event):
     if not _is_bot_reply_allowed("room" if _is_room else "node", resolved_sender):
         return
     _dm_sid = f"{resolved_sender}:{room_sender}" if room_sender else sender
-    reply = None if PENDING_PERSONALITY_MENU else await handle_mesh_probe(query_text, str(sender), packet, info)
+    reply = None if str(_dm_sid).lower() in PENDING_PERSONALITY_MENU else await handle_mesh_probe(query_text, str(sender), packet, info)
     if reply is None:
         reply = await generate_ai_response(_dm_sid, query_text)
     if _is_room and room_sender and reply:
