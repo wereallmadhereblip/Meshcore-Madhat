@@ -3610,6 +3610,8 @@ async def generate_ai_response(sender_id, prompt, allow_settings_update=True):
             reply = f"{reply} {_personality_fallback}".strip()
         if _personality_fallback:
             reply = f"{reply} {_personality_fallback}".strip()
+        if _personality_fallback:
+            reply = f"{reply} {_personality_fallback}".strip()
         reply = limit_ai_reply(reply, reply_limit)
         history.append({"role": "assistant", "content": reply})
         return reply
