@@ -7543,7 +7543,7 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 </form>
 <section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">ACTIONS</span><h2>Device actions</h2></div></div><div class="device-action-grid"><button type="button" class="secondary" onclick="runDeviceAction('sync_time')">Sync time</button><button type="button" class="secondary" onclick="runDeviceAction('refresh_contacts')">Refresh contacts</button><button type="button" class="secondary" onclick="runDeviceAction('advert_zero_hop')">Send advert (zero hop)</button><button type="button" class="secondary" onclick="runDeviceAction('advert_flood')">Send advert (flood routed)</button><button type="button" class="secondary" onclick="runDeviceAction('reboot')">Reboot device</button><button type="button" class="secondary danger-action" onclick="runDeviceAction('delete_paths')">Delete all paths</button></div><p id="device-action-status" class="settings-status" aria-live="polite"></p></section>
 <section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">EXPORT</span><h2>GPX export</h2></div></div><div class="device-action-grid"><button type="button" class="secondary" onclick="exportDeviceGpx('repeaters')">Export repeaters</button><button type="button" class="secondary" onclick="exportDeviceGpx('contacts')">Export contacts</button><button type="button" class="secondary" onclick="exportDeviceGpx('all')">Export all</button></div><p id="gpx-export-status" class="settings-status" aria-live="polite"></p></section>
-<section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">DIAGNOSTICS</span><h2>Debug and statistics</h2></div></div><div class="device-action-grid"><button type="button" class="secondary" onclick="showDeviceLogs()">App debug log</button><button type="button" class="secondary" disabled title="BLE transport debug logs are not exposed by the Python client">Companion debug log</button><button type="button" class="secondary" onclick="runDeviceAction('stats',{stats_type:'radio'})">Radio statistics</button><button type="button" class="secondary" onclick="runDeviceAction('stats',{stats_type:'core'})">Core statistics</button><button type="button" class="secondary" onclick="runDeviceAction('stats',{stats_type:'packets'})">Packet statistics</button><button type="button" class="secondary" onclick="runDeviceAction('telemetry')">Self telemetry</button></div><pre id="device-debug-output" class="device-debug-output" hidden></pre></section>
+<section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">DIAGNOSTICS</span><h2>Debug and statistics</h2></div></div><div class="device-action-grid"><button type="button" class="secondary" onclick="showDeviceLogs()">App debug log</button><button type="button" class="secondary" disabled title="BLE transport debug logs are not exposed by the Python client">Companion debug log</button><button type="button" class="secondary" onclick="runDeviceAction('stats',{stats_type:'radio'})">Radio statistics</button><button type="button" class="secondary" onclick="runDeviceAction('stats',{stats_type:'core'})">Core statistics</button><button type="button" class="secondary" onclick="runDeviceAction('stats',{stats_type:'packets'})">Packet statistics</button><button type="button" class="secondary" onclick="runDeviceAction('telemetry')">Self telemetry</button></div><div class="mc-cli-wrap" style="margin:10px 16px 8px;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--panel-raised)"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><span class="settings-section-label" style="padding:0;background:transparent">Radio Console (CLI)</span><button type="button" class="secondary" style="width:auto;padding:2px 8px;font-size:10px" onclick="document.getElementById('device-cli-out').textContent=''">Clear</button></div><pre id="device-cli-out" class="mc-cli-out" style="height:92px;max-height:92px;min-height:92px;margin:0 0 6px;padding:6px 8px;overflow:auto;font-size:11px"></pre><div class="mc-cli-bar" style="position:relative;display:flex;gap:6px;align-items:center"><div id="device-cli-suggest" class="cli-suggest" hidden style="bottom:100%;top:auto;margin-bottom:4px"></div><div class="cli-ghost-wrap" style="flex:1;min-width:0"><div id="device-cli-ghost" class="cli-ghost"></div><input id="device-cli-cmd" type="text" placeholder="Send a command... (e.g. ver, get radio, set name ..., advert)" autocomplete="off" spellcheck="false"></div><button type="button" id="device-cli-send" style="width:auto;padding:6px 12px" onclick="runDeviceCli()">Send</button></div></div><pre id="device-debug-output" class="device-debug-output" hidden></pre></section>
 <section class="card device-settings-card" id="mqtt-bridge-card"><div class="panel-heading"><div><span class="eyebrow">MQTT BRIDGE</span><h2>MeshCore MQTT Bridge</h2></div><button type="button" class="secondary" onclick="testMqttBridge()">Publish Status</button></div><p class="settings-description">Forward live radio RF packets and node status to your local Live Map broker (<code>127.0.0.1:1883</code>) or an external MeshCore MQTT broker.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;padding:0 16px 12px"><label style="display:flex;align-items:center;gap:8px;grid-column:1/-1"><input type="checkbox" id="mqtt-bridge-enabled" checked> Enable MeshCore MQTT Bridge</label><div><label for="mqtt-bridge-host">Broker host</label><input type="text" id="mqtt-bridge-host" value="127.0.0.1" placeholder="127.0.0.1"></div><div><label for="mqtt-bridge-port">Port</label><input type="number" id="mqtt-bridge-port" value="1883" placeholder="1883"></div><div><label for="mqtt-bridge-region">Region (USA / Canada IATA)</label><select id="mqtt-bridge-region" onchange="onMqttRegionChange()"><optgroup label="Connecticut &amp; New England"><option value="meshcore/BDL">CT — Hartford / Bradley (BDL)</option><option value="meshcore/HVN">CT — New Haven (HVN)</option><option value="meshcore/BOS">MA — Boston (BOS)</option><option value="meshcore/ORH">MA — Worcester (ORH)</option><option value="meshcore/PVD">RI — Providence (PVD)</option><option value="meshcore/MHT">NH — Manchester (MHT)</option><option value="meshcore/PWM">ME — Portland (PWM)</option><option value="meshcore/BTV">VT — Burlington (BTV)</option></optgroup><optgroup label="United States (All States)"><option value="meshcore/BHM">AL — Birmingham (BHM)</option><option value="meshcore/ANC">AK — Anchorage (ANC)</option><option value="meshcore/PHX">AZ — Phoenix (PHX)</option><option value="meshcore/LIT">AR — Little Rock (LIT)</option><option value="meshcore/LAX">CA — Los Angeles (LAX)</option><option value="meshcore/SFO">CA — San Francisco Bay (SFO)</option><option value="meshcore/SAN">CA — San Diego (SAN)</option><option value="meshcore/DEN">CO — Denver (DEN)</option><option value="meshcore/ILG">DE — Wilmington (ILG)</option><option value="meshcore/MCO">FL — Orlando (MCO)</option><option value="meshcore/MIA">FL — Miami (MIA)</option><option value="meshcore/TPA">FL — Tampa (TPA)</option><option value="meshcore/ATL">GA — Atlanta (ATL)</option><option value="meshcore/HNL">HI — Honolulu (HNL)</option><option value="meshcore/BOI">ID — Boise (BOI)</option><option value="meshcore/ORD">IL — Chicago (ORD)</option><option value="meshcore/IND">IN — Indianapolis (IND)</option><option value="meshcore/DSM">IA — Des Moines (DSM)</option><option value="meshcore/ICT">KS — Wichita (ICT)</option><option value="meshcore/SDF">KY — Louisville (SDF)</option><option value="meshcore/MSY">LA — New Orleans (MSY)</option><option value="meshcore/BWI">MD — Baltimore (BWI)</option><option value="meshcore/DTW">MI — Detroit (DTW)</option><option value="meshcore/MSP">MN — Minneapolis / St. Paul (MSP)</option><option value="meshcore/JAN">MS — Jackson (JAN)</option><option value="meshcore/STL">MO — St. Louis (STL)</option><option value="meshcore/MCI">MO — Kansas City (MCI)</option><option value="meshcore/BIL">MT — Billings (BIL)</option><option value="meshcore/OMA">NE — Omaha (OMA)</option><option value="meshcore/LAS">NV — Las Vegas (LAS)</option><option value="meshcore/RNO">NV — Reno (RNO)</option><option value="meshcore/EWR">NJ — Newark / North NJ (EWR)</option><option value="meshcore/ABQ">NM — Albuquerque (ABQ)</option><option value="meshcore/JFK">NY — New York City (JFK)</option><option value="meshcore/ALB">NY — Albany / Hudson Valley (ALB)</option><option value="meshcore/BUF">NY — Buffalo / Western NY (BUF)</option><option value="meshcore/CLT">NC — Charlotte (CLT)</option><option value="meshcore/RDU">NC — Raleigh-Durham (RDU)</option><option value="meshcore/FAR">ND — Fargo (FAR)</option><option value="meshcore/CMH">OH — Columbus (CMH)</option><option value="meshcore/CLE">OH — Cleveland (CLE)</option><option value="meshcore/OKC">OK — Oklahoma City (OKC)</option><option value="meshcore/PDX">OR — Portland (PDX)</option><option value="meshcore/PHL">PA — Philadelphia (PHL)</option><option value="meshcore/PIT">PA — Pittsburgh (PIT)</option><option value="meshcore/CHS">SC — Charleston (CHS)</option><option value="meshcore/FSD">SD — Sioux Falls (FSD)</option><option value="meshcore/BNA">TN — Nashville (BNA)</option><option value="meshcore/DFW">TX — Dallas / Fort Worth (DFW)</option><option value="meshcore/IAH">TX — Houston (IAH)</option><option value="meshcore/AUS">TX — Austin (AUS)</option><option value="meshcore/SLC">UT — Salt Lake City (SLC)</option><option value="meshcore/IAD">VA — Northern VA / DC (IAD)</option><option value="meshcore/RIC">VA — Richmond (RIC)</option><option value="meshcore/SEA">WA — Seattle (SEA)</option><option value="meshcore/CRW">WV — Charleston (CRW)</option><option value="meshcore/MKE">WI — Milwaukee (MKE)</option><option value="meshcore/CYS">WY — Cheyenne (CYS)</option></optgroup><optgroup label="Canada (All Provinces &amp; Territories)"><option value="meshcore/YYC">AB — Calgary (YYC)</option><option value="meshcore/YEG">AB — Edmonton (YEG)</option><option value="meshcore/YVR">BC — Vancouver (YVR)</option><option value="meshcore/YYJ">BC — Victoria (YYJ)</option><option value="meshcore/YWG">MB — Winnipeg (YWG)</option><option value="meshcore/YQM">NB — Moncton (YQM)</option><option value="meshcore/YYT">NL — St. John's (YYT)</option><option value="meshcore/YHZ">NS — Halifax (YHZ)</option><option value="meshcore/YZF">NT — Yellowknife (YZF)</option><option value="meshcore/YFB">NU — Iqaluit (YFB)</option><option value="meshcore/YYZ">ON — Toronto (YYZ)</option><option value="meshcore/YOW">ON — Ottawa (YOW)</option><option value="meshcore/YYG">PE — Charlottetown (YYG)</option><option value="meshcore/YUL">QC — Montreal (YUL)</option><option value="meshcore/YQB">QC — Quebec City (YQB)</option><option value="meshcore/YQR">SK — Regina (YQR)</option><option value="meshcore/YXE">SK — Saskatoon (YXE)</option><option value="meshcore/YXY">YT — Whitehorse (YXY)</option></optgroup><option value="custom">Custom IATA / Topic Prefix...</option></select></div><div><label for="mqtt-bridge-topic">Topic prefix</label><input type="text" id="mqtt-bridge-topic" value="meshcore/BDL" placeholder="meshcore/BDL" oninput="syncMqttRegionSelect()"></div><div><label for="mqtt-bridge-user">Username (optional)</label><input type="text" id="mqtt-bridge-user"></div><div><label for="mqtt-bridge-pass">Password (optional)</label><input type="password" id="mqtt-bridge-pass"></div></div><div class="device-action-grid"><button type="button" onclick="saveMqttBridge()">Save MQTT bridge</button><button type="button" class="secondary" onclick="loadMqttBridge()">Refresh status</button></div><p id="mqtt-bridge-status" class="settings-status" aria-live="polite"></p></section>
 <section class="card device-settings-card" id="discovered-nodes-card"><div class="panel-heading"><div><span class="eyebrow">DISCOVERY</span><h2>Discovered nodes</h2></div><button type="button" class="secondary" onclick="refreshDiscoveredNodes()">Refresh</button></div><p class="settings-description">Nodes heard via MeshCore advertisements. Click a node to inspect or add it as a contact.</p><div id="discovered-nodes-list" class="known-devices-list" style="padding:0 16px 12px"></div><div id="discovered-node-detail" style="display:none;margin:0 16px 14px;padding:12px;border:1px solid var(--border);background:var(--panel-raised)"></div><p id="discovered-nodes-status" class="settings-status" aria-live="polite"></p></section>
 <section class="card device-settings-card"><div class="panel-heading"><div><span class="eyebrow">ABOUT</span><h2>MeshCore Dashboard</h2></div></div><p class="settings-description">MeshCore device control with the Ollama-powered local assistant.</p><button class="secondary" type="button" onclick="showDeviceAbout()">About this dashboard</button> <button class="secondary" type="button" onclick="resetDeviceCardOrder()">Reset card layout</button></section>
@@ -7569,6 +7569,87 @@ async function saveDeviceSettings(event){event.preventDefault();let message=docu
 async function runDeviceAction(action,options={}){if(action==='reboot'&&!window.confirm('Reboot the connected MeshCore device?'))return;if(action==='delete_paths'&&!window.confirm('Reset known routing paths for all contacts?'))return;let status=document.getElementById('device-action-status'),output=document.getElementById('device-debug-output');status.dataset.state='';status.textContent='Running device action...';try{let response=await fetch('/api/device-settings/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...options})}),data=await response.json();if(!response.ok)throw new Error(data.error||'Device action failed');status.textContent=data.message||'Action completed.';if(data.result!==undefined){output.hidden=false;output.textContent=JSON.stringify(data.result,null,2)}}catch(error){status.textContent=error.message;status.dataset.state='error'}}
 async function exportDeviceGpx(type){let status=document.getElementById('gpx-export-status');status.textContent='Preparing GPX export...';try{let response=await fetch('/api/device-settings/export?type='+encodeURIComponent(type));if(!response.ok){let error=await response.json();throw new Error(error.error||'GPX export failed')}let blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='meshcore_'+type+'.gpx';link.click();URL.revokeObjectURL(url);status.textContent='GPX export downloaded.'}catch(error){status.textContent=error.message;status.dataset.state='error'}}
 async function showDeviceLogs(){let output=document.getElementById('device-debug-output');try{let response=await fetch('/api/status'),data=await response.json();output.hidden=false;output.textContent=(data.logs||[]).join('\n')||'No app log entries.'}catch(error){output.textContent=error.message;output.hidden=false}}
+const DEVICE_CLI_CMDS=[
+  ['ver','Firmware version'],['board','Hardware model'],['clock','Device clock'],['clock sync','Sync device clock'],
+  ['get name','Node name'],['set name ','Set node name'],['get radio','Radio params'],['set radio ','Set freq,bw,sf,cr'],
+  ['get freq','Frequency MHz'],['set freq ','Set frequency MHz'],['get tx','TX power dBm'],['set tx ','Set TX dBm'],
+  ['get repeat','Client repeat state'],['set repeat on','Enable repeat'],['set repeat off','Disable repeat'],
+  ['get advert.interval','Zero-hop advert min'],['set advert.interval ','Set zero-hop min'],
+  ['get flood.advert.interval','Flood advert hrs'],['set flood.advert.interval ','Set flood hrs'],
+  ['advert','Send flood advert'],['advert.zerohop','Send zero-hop advert'],['neighbors','Heard neighbors'],['reboot','Reboot radio']
+];
+function initDeviceCli(){
+  let cmd=document.getElementById('device-cli-cmd'),ghost=document.getElementById('device-cli-ghost'),sug=document.getElementById('device-cli-suggest'),send=document.getElementById('device-cli-send');
+  if(!cmd||cmd.dataset.bound)return;
+  cmd.dataset.bound='1';
+  let sIdx=-1;
+  const updGhost=()=>{let v=cmd.value;if(!v){ghost.textContent='';return;}let m=DEVICE_CLI_CMDS.find(([c])=>c.toLowerCase().startsWith(v.toLowerCase())&&c.length>v.length);ghost.textContent=m?v+m.slice(v.length):'';};
+  const renderSug=()=>{
+    updGhost();
+    let q=cmd.value.trim().toLowerCase();
+    let ms=DEVICE_CLI_CMDS.filter(([c,d])=>!q||c.toLowerCase().includes(q)||d.toLowerCase().includes(q));
+    sug.replaceChildren();sIdx=-1;
+    if(!ms.length||!q){sug.hidden=true;return;}
+    ms.slice(0,8).forEach(([c,d])=>{
+      let b=document.createElement('button');b.type='button';
+      let sp=document.createElement('span');sp.textContent=c;
+      let sm=document.createElement('small');sm.textContent=d;
+      b.append(sp,sm);
+      b.onmousedown=e=>{e.preventDefault();cmd.value=c;updGhost();sug.hidden=true;cmd.focus();if(!c.endsWith(' '))send.click();};
+      sug.appendChild(b);
+    });
+    sug.hidden=false;
+  };
+  cmd.oninput=renderSug;
+  cmd.onfocus=renderSug;
+  cmd.onblur=()=>setTimeout(()=>{sug.hidden=true;},150);
+  cmd.onkeydown=e=>{
+    let items=[...sug.querySelectorAll('button')];
+    if((e.key==='Tab'||(e.key==='ArrowRight'&&cmd.selectionStart===cmd.value.length))&&ghost.textContent&&ghost.textContent!==cmd.value){
+      e.preventDefault();cmd.value=ghost.textContent;renderSug();return;
+    }
+    if(!sug.hidden&&items.length&&(e.key==='ArrowDown'||e.key==='ArrowUp')){
+      e.preventDefault();
+      sIdx=e.key==='ArrowDown'?(sIdx+1)%items.length:(sIdx-1+items.length)%items.length;
+      items.forEach((el,i)=>el.classList.toggle('active',i===sIdx));
+      return;
+    }
+    if(e.key==='Enter'){
+      e.preventDefault();
+      if(!sug.hidden&&sIdx>=0&&items[sIdx]){items[sIdx].dispatchEvent(new MouseEvent('mousedown'));return;}
+      sug.hidden=true;send.click();
+    }else if(e.key==='Escape'){sug.hidden=true;}
+  };
+}
+async function runDeviceCli(presetCmd){
+  initDeviceCli();
+  let inp=document.getElementById('device-cli-cmd'),out=document.getElementById('device-cli-out'),ghost=document.getElementById('device-cli-ghost'),sug=document.getElementById('device-cli-suggest'),send=document.getElementById('device-cli-send'),status=document.getElementById('device-action-status');
+  let cmd=(presetCmd!==undefined?String(presetCmd):(inp?inp.value:'')).trim();
+  if(!cmd)return;
+  if(inp&&presetCmd===undefined)inp.value='';
+  if(ghost)ghost.textContent='';
+  if(sug)sug.hidden=true;
+  if(out){out.textContent+=(out.textContent&&!out.textContent.endsWith('
+')?'
+':'')+'> '+cmd+'
+';out.scrollTop=out.scrollHeight;}
+  if(send)send.disabled=true;
+  if(status){status.dataset.state='';status.textContent='Running: '+cmd+'...';}
+  try{
+    let r=await fetch('/api/device-settings/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cli',command:cmd})});
+    let d=await r.json();
+    if(!r.ok)throw new Error(d.error||'CLI command failed');
+    let rep=d.output||(d.result!==undefined?JSON.stringify(d.result,null,2):'OK');
+    if(out){out.textContent+=rep+'
+';out.scrollTop=out.scrollHeight;}
+    if(status){status.dataset.state='success';status.textContent=d.message||('Executed: '+cmd);}
+  }catch(err){
+    if(out){out.textContent+='Error: '+err.message+'
+';out.scrollTop=out.scrollHeight;}
+    if(status){status.dataset.state='error';status.textContent=err.message;}
+  }finally{if(send)send.disabled=false;if(inp)inp.focus();}
+}
+document.addEventListener('DOMContentLoaded',initDeviceCli);
 function showDeviceAbout(){window.alert('MeshCore Dashboard\nMeshCore radio controls and local Ollama assistant.\nDevice controls depend on connected firmware capabilities.')}
 const localRegionStorageKey='meshcore-dashboard-regions';
 function readLocalRegions(){try{let parsed=JSON.parse(localStorage.getItem(localRegionStorageKey)||'{}');return {regions:Array.isArray(parsed.regions)?parsed.regions:[],defaultRegion:parsed.defaultRegion||''}}catch(error){return {regions:[],defaultRegion:''}}}
@@ -9847,6 +9928,20 @@ async def device_action_handler(request):
                         raise RuntimeError(f"STEP_ERR line: {result.payload}")
                     count += 1
                 return web.json_response({"message": f"Reset paths for {count} contacts."})
+            elif action == "cli":
+                cmd_text = str(payload.get("command") or "").strip()
+                if not cmd_text:
+                    return web.json_response({"error": "Enter a CLI command"}, status=400)
+                send_cmd = getattr(commands, "send_cmd", None) or getattr(commands, "send_cli", None)
+                if send_cmd is None:
+                    return web.json_response({"error": "This MeshCore library version does not support CLI commands"}, status=501)
+                res = await asyncio.wait_for(send_cmd(cmd_text), timeout=10)
+                if getattr(res, "type", None) == EventType.ERROR:
+                    return web.json_response({"error": f"Radio rejected command: {getattr(res, 'payload', res)}"}, status=400)
+                pl = getattr(res, "payload", None)
+                out_str = pl if isinstance(pl, str) else json.dumps(pl, default=str, indent=2) if pl is not None else "OK"
+                log_to_dash(f"Device CLI [{cmd_text}] -> {out_str}")
+                return web.json_response({"message": f"CLI executed: {cmd_text}", "output": out_str})
             elif action == "refresh_contacts":
                 app_state["contacts"] = await get_contacts_snapshot(meshcore_instance)
                 return web.json_response({"message": f"Loaded {len(app_state['contacts'])} contacts."})
