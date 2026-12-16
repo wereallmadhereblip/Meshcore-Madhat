@@ -7876,6 +7876,7 @@ window.openMessageActions=function(type,id,message,sender,blocked,nodePeer){
       syncChips();renderRepeaters();box.append(sizeRow,chips,search,results,inp,save);sheet.append(box);search.focus()}));
     sheet.append(action('Reset Path','path',async()=>{if(!confirm('Reset the route to '+(knownPeer.name||knownPeer.id)+'? The next message will use flood routing.'))return;let d=await post('/api/contacts/path',{target:String(knownPeer.id),action:'reset'});close();if(d._status===200){showToast('Path reset',(knownPeer.name||knownPeer.id)+' will be re-discovered');if(typeof peers==='function')peers()}else showToast('Error',d.error||'Could not reset path')}));
     if(Number(knownPeer.type)===2)sheet.append(action('Ping','signal',async()=>{showToast('Ping','Pinging '+(knownPeer.name||knownPeer.id)+'...');let d=await post('/api/contacts/ping',{target:String(knownPeer.id)});close();if(d.ok)showToast('Ping reply',(knownPeer.name||knownPeer.id)+': '+d.rtt_ms+' ms'+(Number.isInteger(d.hops)&&d.hops>=0?', '+d.hops+' hop'+(d.hops===1?'':'s'):''));else showToast('Ping failed',d.error||'No reply')}));
+    if(Number(knownPeer.type)===2)sheet.append(action('Trace Path','path',async()=>{showToast('Trace Path','Tracing RF path to '+(knownPeer.name||knownPeer.id)+'...');let d=await post('/api/contacts/trace',{target:String(knownPeer.id)});close();if(d.ok)showToast('Trace result',d.summary||('Trace complete ('+d.rtt_ms+' ms)'));else showToast('Trace failed',d.error||'No trace reply')}));
     if([2,3].includes(Number(knownPeer.type)))sheet.append(action('Manage','user',()=>{
       if([2,3].includes(Number(knownPeer.type))){close();openRepeaterManage(knownPeer);return}
       sheet.querySelector('.sheet-manage')?.remove();let box=document.createElement('div');box.className='sheet-paths sheet-manage';
@@ -8943,6 +8944,85 @@ async def ping_contact_handler(request):
         "uptime": status.get("uptime") if isinstance(status, dict) else None,
         "battery_mv": status.get("bat") if isinstance(status, dict) else None,
     })
+
+
+async def trace_contact_handler(request):
+    import random
+    data = await read_json_object(request)
+    if data is None:
+        return web.json_response({"error": "Invalid JSON"}, status=400)
+    if not meshcore_instance or not app_state["is_connected"]:
+        return web.json_response({"error": "MeshCore is not connected"}, status=503)
+    entry, contact = find_contact_entry(data.get("target", ""))
+    if contact is None:
+        return web.json_response({"error": "Peer is not in the contact list"}, status=404)
+    if int(contact.get("type") or 0) != 2:
+        return web.json_response({"error": "Trace Path is only available for repeaters"}, status=400)
+
+    send_trace = getattr(meshcore_instance.commands, "send_trace", None)
+    if send_trace is None:
+        return web.json_response({"error": "This MeshCore version does not support Trace Path"}, status=501)
+
+    target_pk = str(contact.get("public_key") or data.get("target") or "").replace(" ", "").lower()
+    target_hash = target_pk[:2]
+    out_path = str(contact.get("out_path") or "").strip().lower()
+    out_len = int(contact.get("out_path_len") or 0)
+
+    hops = []
+    if out_len > 0 and out_path:
+        raw_hex = out_path.replace(",", "").replace(" ", "")
+        step = max(2, len(raw_hex) // out_len) if len(raw_hex) >= out_len * 2 else 2
+        hops = [raw_hex[i:i+step] for i in range(0, min(len(raw_hex), out_len * step), step)]
+    if target_hash and (not hops or hops[-1][:2] != target_hash):
+        hops.append(target_hash)
+    trace_path = ",".join(hops) if hops else target_hash
+
+    tag = random.randint(1, 0x7FFFFFFF)
+    started = time.monotonic()
+    trace_ev = None
+    try:
+        async with paced_hardware_lock():
+            wait_task = asyncio.create_task(
+                meshcore_instance.wait_for_event(EventType.TRACE_DATA, attribute_filters={"tag": tag}, timeout=16)
+            )
+            await asyncio.sleep(0.05)
+            res = await asyncio.wait_for(send_trace(tag=tag, path=trace_path), timeout=10)
+            if getattr(res, "type", None) == EventType.ERROR:
+                wait_task.cancel()
+                return web.json_response({"ok": False, "error": f"Radio rejected trace: {getattr(res, 'payload', res)}"})
+            trace_ev = await wait_task
+    except asyncio.TimeoutError:
+        trace_ev = None
+    except Exception as error:
+        log_to_dash(f"Trace failed for {display_name(data.get('target'), entry)}: {error}")
+        return web.json_response({"ok": False, "error": f"Trace failed: {error}"})
+
+    if not trace_ev:
+        return web.json_response({"ok": False, "error": f"No trace reply from {display_name(data.get('target'), entry)} (timed out)"})
+
+    rtt_ms = int((time.monotonic() - started) * 1000)
+    payload = getattr(trace_ev, "payload", None) or {}
+    path_items = payload.get("path") or []
+    parts = []
+    for item in path_items:
+        if isinstance(item, dict):
+            h = str(item.get("hash") or "").upper()
+            snr = item.get("snr")
+            matched_name = h
+            for c_entry in app_state.get("contacts", {}).values():
+                c_obj = c_entry.get("contact", c_entry) if isinstance(c_entry, dict) else {}
+                c_pk = str(c_obj.get("public_key") or "").upper()
+                if h and c_pk.startswith(h):
+                    matched_name = f"{c_obj.get('name') or h} ({h})"
+                    break
+            if snr is not None:
+                parts.append(f"{matched_name} [{snr:+.1f} dB]")
+            else:
+                parts.append(matched_name)
+    route_str = " -> ".join(parts) if parts else trace_path.upper()
+    summary = f"{route_str} ({rtt_ms} ms)"
+    log_to_dash(f"Trace Path to {display_name(data.get('target'), entry)}: {summary}")
+    return web.json_response({"ok": True, "rtt_ms": rtt_ms, "summary": summary, "path": path_items})
 
 
 async def livemap_feed_handler(request):
@@ -10744,6 +10824,7 @@ def create_app():
     app.router.add_post("/api/contacts/add-heard", add_heard_contact_handler)
     app.router.add_post("/api/contacts/remove", remove_contact_handler)
     app.router.add_post("/api/contacts/ping", ping_contact_handler)
+    app.router.add_post("/api/contacts/trace", trace_contact_handler)
     app.router.add_post("/api/contacts/path", contact_path_handler)
     app.router.add_post("/api/contacts/manage", manage_contact_handler)
     app.router.add_get("/api/livemap-feed", livemap_feed_handler)
