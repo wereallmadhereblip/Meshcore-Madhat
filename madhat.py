@@ -9988,19 +9988,51 @@ async def device_action_handler(request):
                 cmd_text = str(payload.get("command") or "").strip()
                 if not cmd_text:
                     return web.json_response({"error": "Enter a CLI command"}, status=400)
-                run_cli = getattr(commands, "run_cli_command", None)
-                if run_cli is None:
-                    return web.json_response({"error": "This MeshCore version does not support run_cli_command"}, status=501)
-                res = await asyncio.wait_for(run_cli(cmd_text), timeout=10)
-                if getattr(res, "type", None) == EventType.ERROR:
-                    return web.json_response({"error": f"Radio rejected command: {getattr(res, 'payload', res)}"}, status=400)
-                pl = getattr(res, "payload", None)
-                if isinstance(pl, dict):
-                    out_str = str(pl.get("response") or pl.get("text") or pl.get("msg") or json.dumps(pl, default=str))
-                elif isinstance(pl, str):
-                    out_str = pl
-                else:
-                    out_str = "OK"
+                parts = cmd_text.split()
+                op = parts[0].lower()
+                out_str = None
+
+                # Support get / set custom vars (radio.fem.rxgain, tz.offset, gps, etc.) just like app.meshcore.nz
+                if op == "get":
+                    get_cv = getattr(commands, "get_custom_vars", None)
+                    if get_cv is not None:
+                        cv_res = await asyncio.wait_for(get_cv(), timeout=10)
+                        cv_pl = getattr(cv_res, "payload", None) or {}
+                        cv_map = cv_pl.get("custom_vars") if isinstance(cv_pl, dict) and isinstance(cv_pl.get("custom_vars"), dict) else (cv_pl if isinstance(cv_pl, dict) else {})
+                        if len(parts) == 1:
+                            out_str = "\n".join(f"{k}={v}" for k, v in cv_map.items()) if cv_map else "(no custom vars set)"
+                        else:
+                            key = parts[1]
+                            if key in cv_map:
+                                out_str = str(cv_map[key])
+                elif op == "set" and len(parts) >= 3:
+                    set_cv = getattr(commands, "set_custom_var", None)
+                    if set_cv is not None and "." in parts[1]:
+                        key = parts[1]
+                        val = " ".join(parts[2:])
+                        sc_res = await asyncio.wait_for(set_cv(key, val), timeout=10)
+                        if getattr(sc_res, "type", None) != EventType.ERROR:
+                            out_str = "OK"
+
+                if out_str is None:
+                    run_cli = getattr(commands, "run_cli_command", None)
+                    if run_cli is None:
+                        return web.json_response({"error": "Unknown command"}, status=400)
+                    res = await asyncio.wait_for(run_cli(cmd_text), timeout=10)
+                    if getattr(res, "type", None) == EventType.ERROR:
+                        err_pl = getattr(res, "payload", None)
+                        err_msg = err_pl.get("reason") if isinstance(err_pl, dict) and err_pl.get("reason") else str(err_pl or "unsupported")
+                        if err_msg == "unsupported" and op in ("get", "set"):
+                            err_msg = "Unknown variable" if op == "get" else "Unknown command"
+                        return web.json_response({"error": f"Error: {err_msg}"}, status=400)
+                    pl = getattr(res, "payload", None)
+                    if isinstance(pl, dict):
+                        out_str = str(pl.get("response") or pl.get("text") or pl.get("msg") or json.dumps(pl, default=str))
+                    elif isinstance(pl, str):
+                        out_str = pl
+                    else:
+                        out_str = "OK"
+
                 log_to_dash(f"Device CLI [{cmd_text}] -> {out_str}")
                 return web.json_response({"message": f"Executed: {cmd_text}", "output": out_str})
             elif action == "refresh_contacts":
