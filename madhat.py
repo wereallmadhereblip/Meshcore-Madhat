@@ -29,6 +29,16 @@ from bleak import BleakScanner
 import ollama
 from aiohttp import ClientSession, ClientTimeout, web
 from meshcore import EventType, MeshCore
+from meshcore.commands import DeviceCommands as _MCDevCmd
+
+async def _send_appstart_v4(self, timeout=None):
+    b1 = bytearray(b"\x01\x04      mccli")
+    if timeout is None:
+        return await self.send(b1, [EventType.SELF_INFO, EventType.ERROR])
+    return await self.send(b1, [EventType.SELF_INFO, EventType.ERROR], timeout=timeout)
+
+_MCDevCmd.send_appstart = _send_appstart_v4
+
 from serial.tools import list_ports
 
 DEFAULT_MODEL = "llama3.2:1b-instruct-q4_K_M"
