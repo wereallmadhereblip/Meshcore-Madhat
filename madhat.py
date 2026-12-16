@@ -3458,7 +3458,6 @@ def _apply_personality_choice(key: str) -> str:
     CONFIG_FILE_PATH.write_text(json.dumps(updated_config, indent=2) + "\n", encoding="utf-8")
     app_config = updated_config
     bot_settings = {**bot_settings, "personality": norm}
-    save_bot_settings(bot_settings)
     lbl = _personality_label(norm)
     log_to_dash(f"Personality changed via chat to {lbl}")
     return lbl
@@ -5118,19 +5117,6 @@ async def connect_hardware():
                         except Exception:
                             pass
                 asyncio.create_task(_room_sync_keepalive())
-            if not getattr(app_state, "_room_sync_loop_started", False):
-                async def _room_sync_keepalive():
-                    while True:
-                        await asyncio.sleep(30)
-                        try:
-                            r_pws = app_config.get("room_passwords") or {}
-                            synced = app_state.get("synced_rooms") or set()
-                            for _pk in list(r_pws.keys()):
-                                if str(_pk).strip().lower() not in synced:
-                                    await auto_relogin_saved_rooms(str(_pk).strip().lower())
-                        except Exception:
-                            pass
-                asyncio.create_task(_room_sync_keepalive())
         except Exception as error:
             meshcore_instance = None
             app_state["is_connected"] = False
@@ -6667,7 +6653,7 @@ async function ensureRoomSession(peer){
   let id=String(peer.id);
   try{
     let saved=JSON.parse(localStorage.getItem('mc_admin_pw')||'{}');
-    let pw=(id in saved)?saved[id]:'hello';
+    let pw=(id in saved)?saved[id]:'';
     let r=await fetch('/api/contacts/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:id,action:'login',password:pw})});
     let d=await r.json();
     if(r.ok&&d.ok){
@@ -6827,11 +6813,11 @@ function openRepeaterManage(peer){
     if(!c)return '';
     let desc=label||c;
     setAdminNotice('busy','⏳ Running: '+desc+'...');
-    if(!silent){out.textContent+='> '+c+'\n';out.scrollTop=out.scrollHeight;}
+    if(!silent){out.textContent+='> '+c+'\n';out.scrollTop=out.scrollHeight;saveHist();}
     let d=await repeaterApi({target:id,action:'command',command:c});
     let rep=d.reply||d.error||'No reply';
     let failed=Boolean(d.error)||d._status>=400||/^error\b|^err\b|^no reply$|^unknown/i.test(String(rep).trim());
-    if(!silent){out.textContent+=rep+'\n';out.scrollTop=out.scrollHeight;}
+    if(!silent){out.textContent+=rep+'\n';out.scrollTop=out.scrollHeight;saveHist();}
     if(failed){
       setAdminNotice('err','✕ '+desc+' failed: '+rep,0);
     }else{
@@ -6846,7 +6832,11 @@ function openRepeaterManage(peer){
   let tbox=mk('div');tbox.append(hTitle,mk('small',name));
   left.append(back,tbox);
   let statusBadge=mk('small','Not authenticated');
-  top.append(left,statusBadge);
+  let clearBtn=btn('Delete Command History',()=>{out.textContent='';try{localStorage.removeItem(histKey);}catch(e){}},'secondary');
+  clearBtn.style.cssText='width:auto;padding:4px 10px;font-size:11px;display:none';
+  let rightBox=mk('div');rightBox.style.cssText='display:flex;gap:10px;align-items:center';
+  rightBox.append(clearBtn,statusBadge);
+  top.append(left,rightBox);
   let loginStage=mk('div','','mc-login-stage'),card=mk('div','','mc-login-card');
   let lockIcon=mk('div','🔒');lockIcon.style.fontSize='28px';
   let titleEl=mk('h4','Authentication Required');
@@ -6893,6 +6883,9 @@ function openRepeaterManage(peer){
   let vStatus=mk('div','','mc-admin-body'),vCli=mk('div','','mc-cli-wrap'),vSet=mk('div','','mc-admin-body');
   vStatus.hidden=true;vSet.hidden=true;
   let out=mk('pre','','mc-cli-out');
+  const histKey='mc-cli-hist-'+id;
+  const saveHist=()=>{try{let t=out.textContent;if(t.length>20000)t=t.slice(-20000);localStorage.setItem(histKey,t);}catch(e){}};
+  try{out.textContent=localStorage.getItem(histKey)||'';}catch(e){}
   const CMDS=[['get repeat','Repeat state'],['set repeat on','Enable repeat'],['set repeat off','Disable repeat'],['get name','Node name'],['set name ','Set name'],['get radio','Radio params'],['set radio ','Set freq,bw,sf,cr'],['get freq','Frequency'],['set freq ','Set frequency'],['get tx','TX power'],['set tx ','Set TX dBm'],['get advert.interval','Zero-hop advert min'],['set advert.interval ','Set advert min'],['get flood.advert.interval','Flood advert hrs'],['set flood.advert.interval ','Set flood hrs'],['get allow.read.only','Guest read-only'],['set allow.read.only ','Set read-only on/off'],['get guest.password','Guest password'],['set guest.password ','Set guest pass'],['password ','Set admin pass'],['setperm ','Set ACL pubkey perm'],['get acl','View ACL'],['advert','Flood advert'],['advert.zerohop','Zero-hop advert'],['clock','Node clock'],['clock sync','Sync clock'],['neighbors','Neighbors'],['ver','Firmware version'],['board','Hardware name'],['reboot','Reboot node']];
   let bar=mk('div','','mc-cli-bar'),wrap=mk('div','','cli-ghost-wrap');
   let ghost=mk('div','','cli-ghost'),cmd=lock(mk('input'));
@@ -6931,7 +6924,22 @@ function openRepeaterManage(peer){
     let stRes=await repeaterApi({target:id,action:'status'});
     let lines=[];
     if(stRes.ok&&stRes.status){
-      for(let [k,v] of Object.entries(stRes.status))lines.push(k+': '+v);
+      let st=stRes.status,dur=sec=>{sec=Number(sec)||0;return Math.floor(sec/86400)+' days '+Math.floor(sec%86400/3600)+'h '+Math.floor(sec%3600/60)+'m '+(sec%60)+'s'};
+      let mv=Number(st.bat)||0,pct=Math.max(0,Math.min(100,Math.floor((mv-3000)/12)));
+      let row=(l,v)=>lines.push(l+'\n  '+v);
+      row('Battery',pct+'% / '+(mv/1000).toFixed(2)+'v');
+      row('Uptime',dur(st.uptime));
+      row('Total Airtime',dur(st.airtime));
+      row('Last RSSI',st.last_rssi);
+      row('Last SNR',Number(st.last_snr).toFixed(1));
+      row('Noise Floor',st.noise_floor+'dB');
+      row('Packets Sent','Total: '+st.nb_sent+', Flood: '+st.sent_flood+', Direct: '+st.sent_direct);
+      row('Packets Received','Total: '+st.nb_recv+', Flood: '+st.recv_flood+', Direct: '+st.recv_direct);
+      row('Duplicate Packets Seen','Flood: '+st.flood_dups+', Direct: '+st.direct_dups);
+      row('Queue Length','TX Queue: '+st.tx_queue_len);
+      row('Debug Flags','ERR_EVENT_FULL: '+st.full_evts+(st.recv_errors!=null?', RX errors: '+st.recv_errors:''));
+    }else{
+      lines.push('Status: '+(stRes.error||'no reply from node (try Refresh again)'));
     }
     let vRep=await run('ver',true);
     lines.push('ver: '+vRep);
@@ -7123,7 +7131,7 @@ function openRepeaterManage(peer){
   vSet.append(cPub,cRad,cTools);
   let nav=mk('div','','mc-admin-nav');
   let nSt=btn('ⓘ Status',()=>sw('st')),nCl=btn('>_ Command Line',()=>sw('cl'),'active'),nSe=btn('⚙ Settings',()=>sw('se'));
-  const sw=k=>{vStatus.hidden=k!=='st';vCli.hidden=k!=='cl';vSet.hidden=k!=='se';[nSt,nCl,nSe].forEach(b=>b.classList.remove('active'));(k==='st'?nSt:k==='cl'?nCl:nSe).classList.add('active');};
+  const sw=k=>{clearBtn.style.display=k==='cl'?'':'none';vStatus.hidden=k!=='st';vCli.hidden=k!=='cl';vSet.hidden=k!=='se';[nSt,nCl,nSe].forEach(b=>b.classList.remove('active'));(k==='st'?nSt:k==='cl'?nCl:nSe).classList.add('active');};
   nav.append(nSt,nCl,nSe);
   nav.hidden=true;vCli.hidden=true;root.append(top,notice,loginStage,vStatus,vCli,vSet,nav);overlay.append(root);document.body.append(overlay);pw.focus();
 }
@@ -9048,7 +9056,16 @@ async def manage_contact_handler(request):
             pk_check = str(contact.get("public_key") or data.get("target") or "").strip().lower()
             saved_room_pw = (app_config.get("room_passwords") or {}).get(pk_check)
             if peer_type == 3 and pk_check in (app_state.get("synced_rooms") or set()) and saved_room_pw == password:
-                return web.json_response({"ok": True, "target": data.get("target"), "name": name, "type": peer_type, "cached": True})
+                alive = False
+                try:
+                    async with paced_hardware_lock():
+                        ev_chk = await asyncio.wait_for(commands.req_status_sync(contact, min_timeout=4), timeout=12)
+                    alive = ev_chk is not None and ev_chk.type != EventType.ERROR
+                except Exception:
+                    alive = False
+                if alive:
+                    return web.json_response({"ok": True, "target": data.get("target"), "name": name, "type": peer_type, "cached": True})
+                app_state["synced_rooms"].discard(pk_check)
 
             async def _do_login(pw_val, wait_sec=10):
                 return await asyncio.wait_for(
@@ -9132,9 +9149,14 @@ async def manage_contact_handler(request):
         if action == "status":
             async with paced_hardware_lock():
                 if hasattr(commands, "req_status_sync"):
-                    ev = await asyncio.wait_for(commands.req_status_sync(contact, min_timeout=6), timeout=20)
-                    if ev is not None and ev.type != EventType.ERROR and isinstance(ev.payload, dict):
-                        return web.json_response({"ok": True, "status": ev.payload})
+                    ev = None
+                    for _try in range(2):
+                        ev = await asyncio.wait_for(commands.req_status_sync(contact, min_timeout=12), timeout=30)
+                        if ev is not None:
+                            break
+                    st = ev if isinstance(ev, dict) else getattr(ev, "payload", None)
+                    if isinstance(st, dict):
+                        return web.json_response({"ok": True, "status": st})
             return web.json_response({"ok": False, "error": "Status telemetry unavailable from peer"})
         if action == "logout":
             async with paced_hardware_lock():
