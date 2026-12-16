@@ -6210,7 +6210,9 @@ function renderLmMyNodes(){
   let favSet=typeof favoriteNodeIds!=='undefined'?favoriteNodeIds:new Set();
   let allMap=new Map();
   const addPool=(arr)=>{
-    for(let item of (arr||[])){
+    if(!arr)return;
+    let list=Array.isArray(arr)?arr:(typeof arr==='object'?Object.entries(arr).map(([k,v])=>({public_key:k,...(v&&typeof v==='object'?v:{})})):[]);
+    for(let item of list){
       if(!item||typeof item!=='object')continue;
       let pk=String(item.public_key||item.device_id||item.id||'').trim().toLowerCase();
       if(!pk)continue;
