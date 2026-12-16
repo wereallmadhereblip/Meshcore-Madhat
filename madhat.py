@@ -9992,27 +9992,32 @@ async def device_action_handler(request):
                 op = parts[0].lower()
                 out_str = None
 
-                # Support get / set custom vars (radio.fem.rxgain, tz.offset, gps, etc.) just like app.meshcore.nz
-                if op == "get":
+                # Companion custom variables (radio.fem.rxgain, tz.offset, gps, etc.) use GET_CUSTOM_VARS / SET_CUSTOM_VAR
+                if op == "get" and (len(parts) == 1 or "." in parts[1]):
                     get_cv = getattr(commands, "get_custom_vars", None)
                     if get_cv is not None:
                         cv_res = await asyncio.wait_for(get_cv(), timeout=10)
                         cv_pl = getattr(cv_res, "payload", None) or {}
-                        cv_map = cv_pl.get("custom_vars") if isinstance(cv_pl, dict) and isinstance(cv_pl.get("custom_vars"), dict) else (cv_pl if isinstance(cv_pl, dict) else {})
+                        if isinstance(cv_pl, dict) and isinstance(cv_pl.get("custom_vars"), dict):
+                            cv_map = cv_pl["custom_vars"]
+                        elif isinstance(cv_pl, dict):
+                            cv_map = {k: v for k, v in cv_pl.items() if k not in ("type", "raw")}
+                        else:
+                            cv_map = {}
                         if len(parts) == 1:
                             out_str = "\n".join(f"{k}={v}" for k, v in cv_map.items()) if cv_map else "(no custom vars set)"
                         else:
                             key = parts[1]
-                            if key in cv_map:
-                                out_str = str(cv_map[key])
-                elif op == "set" and len(parts) >= 3:
+                            out_str = str(cv_map[key]) if key in cv_map else "not set"
+                elif op == "set" and len(parts) >= 3 and "." in parts[1]:
                     set_cv = getattr(commands, "set_custom_var", None)
-                    if set_cv is not None and "." in parts[1]:
+                    if set_cv is not None:
                         key = parts[1]
                         val = " ".join(parts[2:])
                         sc_res = await asyncio.wait_for(set_cv(key, val), timeout=10)
-                        if getattr(sc_res, "type", None) != EventType.ERROR:
-                            out_str = "OK"
+                        if getattr(sc_res, "type", None) == EventType.ERROR:
+                            return web.json_response({"error": f"Error: {getattr(sc_res, 'payload', 'failed')}"}, status=400)
+                        out_str = "OK"
 
                 if out_str is None:
                     run_cli = getattr(commands, "run_cli_command", None)
@@ -10022,8 +10027,6 @@ async def device_action_handler(request):
                     if getattr(res, "type", None) == EventType.ERROR:
                         err_pl = getattr(res, "payload", None)
                         err_msg = err_pl.get("reason") if isinstance(err_pl, dict) and err_pl.get("reason") else str(err_pl or "unsupported")
-                        if err_msg == "unsupported" and op in ("get", "set"):
-                            err_msg = "Unknown variable" if op == "get" else "Unknown command"
                         return web.json_response({"error": f"Error: {err_msg}"}, status=400)
                     pl = getattr(res, "payload", None)
                     if isinstance(pl, dict):
