@@ -9988,37 +9988,26 @@ async def device_action_handler(request):
                 cmd_text = str(payload.get("command") or "").strip()
                 if not cmd_text:
                     return web.json_response({"error": "Enter a CLI command"}, status=400)
-                parts = cmd_text.split()
-                op = parts[0].lower()
                 out_str = None
 
-                # Companion custom variables (radio.fem.rxgain, tz.offset, gps, etc.) use GET_CUSTOM_VARS / SET_CUSTOM_VAR
-                if op == "get" and (len(parts) == 1 or "." in parts[1]):
-                    get_cv = getattr(commands, "get_custom_vars", None)
-                    if get_cv is not None:
-                        cv_res = await asyncio.wait_for(get_cv(), timeout=10)
-                        cv_pl = getattr(cv_res, "payload", None) or {}
-                        if isinstance(cv_pl, dict) and isinstance(cv_pl.get("custom_vars"), dict):
-                            cv_map = cv_pl["custom_vars"]
-                        elif isinstance(cv_pl, dict):
-                            cv_map = {k: v for k, v in cv_pl.items() if k not in ("type", "raw")}
-                        else:
-                            cv_map = {}
-                        if len(parts) == 1:
-                            out_str = "\n".join(f"{k}={v}" for k, v in cv_map.items()) if cv_map else "(no custom vars set)"
-                        else:
-                            key = parts[1]
-                            out_str = str(cv_map[key]) if key in cv_map else "not set"
-                elif op == "set" and len(parts) >= 3 and "." in parts[1]:
-                    set_cv = getattr(commands, "set_custom_var", None)
-                    if set_cv is not None:
-                        key = parts[1]
-                        val = " ".join(parts[2:])
-                        sc_res = await asyncio.wait_for(set_cv(key, val), timeout=10)
-                        if getattr(sc_res, "type", None) == EventType.ERROR:
-                            return web.json_response({"error": f"Error: {getattr(sc_res, 'payload', 'failed')}"}, status=400)
-                        out_str = "OK"
+                # First try self-addressed Companion CLI packet (SEND_TXT_MSG with TxtType.CLI_CMD, dst_type=1) just like app.meshcore.nz
+                self_info = getattr(meshcore_instance, "self_info", None) or {}
+                self_pk = str(self_info.get("public_key") or app_state.get("public_key") or "").strip().lower()
+                send_cmd = getattr(commands, "send_cmd", None)
+                if self_pk and len(self_pk) >= 12 and send_cmd is not None:
+                    prefix = self_pk[:12]
+                    queue = asyncio.Queue()
+                    cli_reply_waiters[prefix] = queue
+                    try:
+                        res = await asyncio.wait_for(send_cmd(self_pk, cmd_text, dst_type=1), timeout=8)
+                        if getattr(res, "type", None) != EventType.ERROR:
+                            out_str = str(await asyncio.wait_for(queue.get(), timeout=4))
+                    except Exception:
+                        out_str = None
+                    finally:
+                        cli_reply_waiters.pop(prefix, None)
 
+                # Fallback to RUN_CLI_COMMAND (0x42) for firmware commands like get tx, get radio, ver
                 if out_str is None:
                     run_cli = getattr(commands, "run_cli_command", None)
                     if run_cli is None:
