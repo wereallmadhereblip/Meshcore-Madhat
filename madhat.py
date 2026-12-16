@@ -3555,7 +3555,7 @@ async def generate_ai_response(sender_id, prompt, allow_settings_update=True):
         return weather_reply
 
     normalized = prompt.strip().lower()
-    if normalized in {"hello", "hi", "hey"}:
+    if normalized in {"hello", "helo", "hi", "hey"}:
         return "Hello! How can I help?"
     if normalized.strip("!?. ") in {"ping", "test", "testing", "radio check"}:
         return "Pong! I'm online and listening."
