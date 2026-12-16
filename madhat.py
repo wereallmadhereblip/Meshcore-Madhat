@@ -6164,7 +6164,7 @@ function toggleWatchNode(pk){
   if(watchedNodes.has(k)){watchedNodes.delete(k);delete watchedNodeState[k];}else{watchedNodes.add(k);}
   saveWatchedNodes();renderLmMyNodes();
 }
-function switchLiveMapTab(tab){
+function switchLiveMapTab(tab){if((tab==='mynodes'||tab==='chatter')&&typeof refreshLiveMapFeeds==='function')refreshLiveMapFeeds();
   ['map','chatter','mynodes','rxlog'].forEach(name=>{
     let pane=document.getElementById('lm-pane-'+name);if(pane)pane.hidden=(name!==tab);
     let btn=document.querySelector(`#lm-subtabs [data-lmtab="${name}"]`);
@@ -6204,9 +6204,10 @@ function renderLmChatter(){
 function renderLmMyNodes(){
   let box=document.getElementById('lm-mynodes-list');if(!box)return;
   let inp=document.getElementById('lm-mynodes-search');
+  let flt=(document.getElementById('lm-mynodes-filter')?.value||'all');
   let q=(inp?inp.value:'').trim().toLowerCase();
   let nowSec=Date.now()/1000;
-  let liveByPk=new Map();
+  let favSet=typeof favoriteNodeIds!=='undefined'?favoriteNodeIds:new Set();
   let allMap=new Map();
   const addPool=(arr)=>{
     for(let item of (arr||[])){
@@ -6221,7 +6222,6 @@ function renderLmMyNodes(){
   addPool(lmFeedData.saved_nodes);
   addPool(lmFeedData.devices);
   addPool(lmFeedData.nodes);
-  for(let [pk,n] of allMap.entries())liveByPk.set(pk,n);
   let allNodes=[...allMap.values()].sort((a,b)=>{
     let wa=watchedNodes.has(a.public_key)?0:1,wb=watchedNodes.has(b.public_key)?0:1;
     if(wa!==wb)return wa-wb;
@@ -6231,16 +6231,19 @@ function renderLmMyNodes(){
   let rxItems=lmFeedData.rx_items||[];
   box.replaceChildren();
   let sumEl=document.getElementById('lm-watch-summary');
-  if(sumEl)sumEl.textContent=`Watching ${watchedNodes.size} of ${allNodes.length} discovered node(s)`;
+  if(sumEl)sumEl.textContent=`Watching ${watchedNodes.size} · Total ${allNodes.length} node(s)`;
   let matches=allNodes.filter(peer=>{
     let pk=String(peer.public_key||'').toLowerCase();
+    let cid=String(peer.id||'');
     let nm=String(peer.name||peer.adv_name||peer.label||peer.id||'').toLowerCase();
+    if(flt==='watched'&&!watchedNodes.has(pk))return false;
+    if(flt==='favorites'&&!favSet.has(cid)&&!favSet.has(pk)&&!peer.favorite)return false;
     if(q.length>0)return nm.includes(q)||pk.includes(q);
-    return watchedNodes.has(pk);
+    return true;
   });
   if(!matches.length){
     let e=document.createElement('p');e.className='map-empty';
-    e.textContent=q.length>0?'No discovered nodes match "'+q+'".':'No watched nodes yet — type any node or repeater name above (e.g. Omg007, Westeros) to search all '+allNodes.length+' Live Map nodes and click Watch.';
+    e.textContent=q.length>0?'No nodes match "'+q+'".':(flt==='watched'?'No watched nodes yet — switch filter to All Nodes and click Watch on any node or repeater.':(flt==='favorites'?'No favorite nodes found.':'Loading discovered nodes from Live Map...'));
     box.appendChild(e);return;
   }
   const roleLabel=r=>{
@@ -6250,9 +6253,11 @@ function renderLmMyNodes(){
     if(v==='4'||v.includes('sensor'))return 'Sensor';
     return 'Companion';
   };
-  matches.slice(0,60).forEach(peer=>{
+  matches.slice(0,120).forEach(peer=>{
     let pk=String(peer.public_key||'').toLowerCase();
+    let cid=String(peer.id||'');
     let dispName=String(peer.name||peer.adv_name||peer.label||pk.slice(0,12)).replace(/</g,'&lt;');
+    let isFav=favSet.has(cid)||favSet.has(pk)||Boolean(peer.favorite);
     let lastTs=Number(peer.last_seen_ts||peer.last_seen||peer.last_advert||0);
     if(lastTs>1e12)lastTs=lastTs/1000;
     let ageMin=lastTs>0?Math.max(0,Math.round((nowSec-lastTs)/60)):null;
@@ -6280,7 +6285,7 @@ function renderLmMyNodes(){
     let borderColor=isWatched?(isDropping?'#ef4444':(isQuiet?'#f59e0b':'#22c55e')):'#1e293b';
     let card=document.createElement('div');
     card.style.cssText=`padding:12px;background:#0f172a;border:1px solid ${borderColor};border-radius:10px;display:flex;flex-direction:column;gap:6px`;
-    card.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><strong style="font-size:14px">${dispName}</strong> <span style="font-size:10px;padding:1px 6px;border-radius:4px;background:#1e293b;color:#94a3b8">${roleLabel(peer.role??peer.type)}</span></div><button type="button" class="${isWatched?'':'secondary'}" style="width:auto;padding:4px 10px;font-size:11px" onclick="toggleWatchNode('${pk}')">${isWatched?'🔔 Watching':'🔕 Watch'}</button></div><div style="font-size:12px;color:#94a3b8">Packet Health: <b style="color:${badgeColor}">${badgeText}</b> (${statusTxt})</div><div style="font-size:12px;color:#cbd5e1">Packets seen: <b>${pktToday}</b> · Routes forwarded: <b>${relEdges.length}</b></div><div style="font-size:11px;color:#8b9bb4">Heard by observers: ${observers.length?observers.slice(0,5).join(', ').replace(/</g,'&lt;'):'None logged yet'}</div>`;
+    card.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${isFav?'<span style="color:#fbbf24">★</span> ':''}<strong style="font-size:14px">${dispName}</strong> <span style="font-size:10px;padding:1px 6px;border-radius:4px;background:#1e293b;color:#94a3b8">${roleLabel(peer.role??peer.type)}</span></div><button type="button" class="${isWatched?'':'secondary'}" style="width:auto;padding:4px 10px;font-size:11px;flex-shrink:0" onclick="toggleWatchNode('${pk}')">${isWatched?'🔔 Watching':'🔕 Watch'}</button></div><div style="font-size:12px;color:#94a3b8">Packet Health: <b style="color:${badgeColor}">${badgeText}</b> (${statusTxt})</div><div style="font-size:12px;color:#cbd5e1">Packets seen: <b>${pktToday}</b> · Routes forwarded: <b>${relEdges.length}</b></div><div style="font-size:11px;color:#8b9bb4">Heard by observers: ${observers.length?observers.slice(0,5).join(', ').replace(/</g,'&lt;'):'None logged yet'}</div>`;
     box.appendChild(card);
   });
 }
@@ -7527,7 +7532,7 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 </div>
 </main>
 <main id="openwebrx-view" class="view-panel page-view" hidden><section class="card" style="padding:14px"><div class="panel-heading" style="margin-bottom:10px"><div><span class="eyebrow">ON-DEMAND USB RTL-SDR WATERFALL &amp; DECODERS</span><h2>OpenWebRX+</h2></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button type="button" id="owrx-start-btn" onclick="startOpenWebRx()">Start OpenWebRX+</button><button type="button" class="secondary" id="owrx-stop-btn" onclick="stopOpenWebRx()">Stop &amp; Resume NOAA Alerts</button><a id="owrx-ext-link" href="#" target="_blank" rel="noopener" onclick="this.href='http://'+location.hostname+':8073/'" style="margin-left:6px;font-size:0.88rem">Open Full Tab (:8073) ↗</a></div></div><p id="owrx-status" class="settings-description" style="margin:0 0 10px">Stopped (0% CPU). Click <strong>Start OpenWebRX+</strong> to pause background NOAA SAME alerts and launch the live USB SDR waterfall &amp; decoders (admin login: <code>admin</code> / <code>meshcore</code>).</p><iframe id="owrx-frame" title="OpenWebRX+" style="width:100%;height:78vh;min-height:580px;border:1px solid rgba(255,255,255,0.14);border-radius:10px;background:#090d12" hidden></iframe></section></main>
-<main id="livemap-view" class="view-panel page-view" hidden><section class="card" style="padding:14px"><div class="panel-heading" style="margin-bottom:10px"><div><span class="eyebrow">REAL-TIME RF ROUTES · NODE WATCHER</span><h2>Live Map</h2></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><div id="lm-subtabs" style="display:inline-flex;gap:4px;background:#0b1220;padding:4px;border-radius:8px;border:1px solid #1e293b"><button type="button" class="lm-tab active" data-lmtab="map" onclick="switchLiveMapTab('map')">🗺 Map</button><button type="button" class="lm-tab secondary" data-lmtab="chatter" onclick="switchLiveMapTab('chatter')">💬 Chatter</button><button type="button" class="lm-tab secondary" data-lmtab="mynodes" onclick="switchLiveMapTab('mynodes')">📡 My Nodes</button></div><button type="button" class="secondary" onclick="reloadLiveMap();refreshLiveMapFeeds()">Reload</button><a id="livemap-ext-link" href="#" target="_blank" rel="noopener" onclick="this.href='http://'+location.hostname+':47320/'" style="margin-left:4px;font-size:0.88rem">Open Full Tab (:47320) ↗</a></div></div><div id="lm-pane-map"><iframe id="livemap-frame" title="MeshCore Live Map" style="width:100%;height:78vh;min-height:580px;border:1px solid rgba(255,255,255,0.14);border-radius:10px;background:#090d12"></iframe></div><div id="lm-pane-chatter" hidden><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><input id="lm-chatter-filter" placeholder="Filter area channel messages or sender..." oninput="renderLmChatter()" style="max-width:320px"><small id="lm-chatter-meta" style="color:#8b9bb4">Area channel messages from MQTT & local radio</small></div><div id="lm-chatter-list" style="display:flex;flex-direction:column;gap:8px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-mynodes" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><input id="lm-mynodes-search" placeholder="Type to search all nodes..." onfocus="if(!(lmFeedData.nodes&&lmFeedData.nodes.length)&&!(lmFeedData.devices&&lmFeedData.devices.length))refreshLiveMapFeeds()" oninput="renderLmMyNodes()" style="max-width:260px;min-height:30px;padding:4px 10px;font-size:12px"><small style="color:#8b9bb4">Showing watched nodes · Type above to search all nodes and click Watch.</small></div><span id="lm-watch-summary" style="font-size:12px;color:#38bdf8"></span></div><div id="lm-mynodes-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;max-height:72vh;overflow-y:auto"></div></div></section></main>
+<main id="livemap-view" class="view-panel page-view" hidden><section class="card" style="padding:14px"><div class="panel-heading" style="margin-bottom:10px"><div><span class="eyebrow">REAL-TIME RF ROUTES · NODE WATCHER</span><h2>Live Map</h2></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><div id="lm-subtabs" style="display:inline-flex;gap:4px;background:#0b1220;padding:4px;border-radius:8px;border:1px solid #1e293b"><button type="button" class="lm-tab active" data-lmtab="map" onclick="switchLiveMapTab('map')">🗺 Map</button><button type="button" class="lm-tab secondary" data-lmtab="chatter" onclick="switchLiveMapTab('chatter')">💬 Chatter</button><button type="button" class="lm-tab secondary" data-lmtab="mynodes" onclick="switchLiveMapTab('mynodes')">📡 My Nodes</button></div><button type="button" class="secondary" onclick="reloadLiveMap();refreshLiveMapFeeds()">Reload</button><a id="livemap-ext-link" href="#" target="_blank" rel="noopener" onclick="this.href='http://'+location.hostname+':47320/'" style="margin-left:4px;font-size:0.88rem">Open Full Tab (:47320) ↗</a></div></div><div id="lm-pane-map"><iframe id="livemap-frame" title="MeshCore Live Map" style="width:100%;height:78vh;min-height:580px;border:1px solid rgba(255,255,255,0.14);border-radius:10px;background:#090d12"></iframe></div><div id="lm-pane-chatter" hidden><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><input id="lm-chatter-filter" placeholder="Filter area channel messages or sender..." oninput="renderLmChatter()" style="max-width:320px"><small id="lm-chatter-meta" style="color:#8b9bb4">Area channel messages from MQTT & local radio</small></div><div id="lm-chatter-list" style="display:flex;flex-direction:column;gap:8px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-mynodes" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><input id="lm-mynodes-search" placeholder="Filter by name or key..." oninput="renderLmMyNodes()" style="max-width:240px;min-height:30px;padding:4px 10px;font-size:12px"><select id="lm-mynodes-filter" onchange="renderLmMyNodes()" style="width:auto;min-height:30px;padding:4px 10px;font-size:12px"><option value="all">All Nodes</option><option value="watched">Watched</option><option value="favorites">Favorites</option></select><small id="lm-mynodes-hint" style="color:#8b9bb4">Showing all discovered nodes · Click Watch to monitor packet health.</small></div><span id="lm-watch-summary" style="font-size:12px;color:#38bdf8"></span></div><div id="lm-mynodes-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;max-height:72vh;overflow-y:auto"></div></div></section></main>
 <main id="channels-view" class="view-panel page-view" hidden>
 <div class="messages-layout">
 <aside class="card conversation-rail"><div class="panel-heading"><div><span class="eyebrow">SHARED FREQUENCY</span><h2>Channels</h2></div><span class="panel-index">03</span></div><div class="conversation-filters"><div class="node-search-label"><label for="channel-search">Search</label><div class="search-input-row"><input type="search" id="channel-search" autocomplete="off" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')" autocomplete="off" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')" placeholder="Filter by name or ID" oninput="renderConversationTargets('channel')"><details class="search-filter-menu"><summary aria-label="Chat filters" title="Chat filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.5 7.5v5l-3 1.5v-6.5L4 5Z"/></svg></summary><div class="search-filter-panel"><label for="channel-chat-filter">Chats<select id="channel-chat-filter" onchange="saveFilterPrefs();renderConversationTargets('channel')"><option value="active">Active</option><option value="archived">Archived</option><option value="all">All</option></select></label></div></details></div></div></div><div class="conversation-target-list" id="channel-target-list"><p class="map-empty">Waiting for channels...</p></div></aside>
