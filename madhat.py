@@ -7285,7 +7285,7 @@ async function addDiscoveredAsContact(node,nodeType,btn){
     if(!r.ok)throw new Error(d.error||"Could not add contact");
     if(status){status.dataset.state="success";status.textContent="Added "+name+" to contacts!"}
     if(typeof loadPeers==="function")await loadPeers();
-    await if(typeof refreshDiscoveredNodes==='function')refreshDiscoveredNodes();if(typeof initMovableDeviceCards==='function')initMovableDeviceCards();if(typeof initLocationPickerMap==='function')setTimeout(initLocationPickerMap,150);
+    if(typeof refreshDiscoveredNodes==='function')await refreshDiscoveredNodes();if(typeof initMovableDeviceCards==='function')initMovableDeviceCards();if(typeof initLocationPickerMap==='function')setTimeout(initLocationPickerMap,150);
     selectDiscoveredNode(node,true);
   }catch(e){
     if(status){status.dataset.state="error";status.textContent=e.message}
@@ -7690,10 +7690,7 @@ async function runDeviceCli(presetCmd){
   if(inp&&presetCmd===undefined)inp.value='';
   if(ghost)ghost.textContent='';
   if(sug)sug.hidden=true;
-  if(out){out.textContent+=(out.textContent&&!out.textContent.endsWith('
-')?'
-':'')+'> '+cmd+'
-';out.scrollTop=out.scrollHeight;}
+  if(out){out.textContent+=(out.textContent&&!out.textContent.endsWith('\n')?'\n':'')+'> '+cmd+'\n';out.scrollTop=out.scrollHeight;}
   if(send)send.disabled=true;
   if(status){status.dataset.state='';status.textContent='Running: '+cmd+'...';}
   try{
@@ -7701,12 +7698,10 @@ async function runDeviceCli(presetCmd){
     let d=await r.json();
     if(!r.ok)throw new Error(d.error||'CLI command failed');
     let rep=d.output||(d.result!==undefined?JSON.stringify(d.result,null,2):'OK');
-    if(out){out.textContent+=rep+'
-';out.scrollTop=out.scrollHeight;}
+    if(out){out.textContent+=rep+'\n';out.scrollTop=out.scrollHeight;}
     if(status){status.dataset.state='success';status.textContent=d.message||('Executed: '+cmd);}
   }catch(err){
-    if(out){out.textContent+='Error: '+err.message+'
-';out.scrollTop=out.scrollHeight;}
+    if(out){out.textContent+='Error: '+err.message+'\n';out.scrollTop=out.scrollHeight;}
     if(status){status.dataset.state='error';status.textContent=err.message;}
   }finally{if(send)send.disabled=false;if(inp)inp.focus();}
 }
