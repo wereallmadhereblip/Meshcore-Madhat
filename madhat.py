@@ -8303,26 +8303,42 @@ async def local_weather_handler(request):
         return web.json_response({"error": "Enter a city in Weather settings"}, status=400)
 
     try:
+        US_STATES = {
+            "al": "alabama", "ak": "alaska", "az": "arizona", "ar": "arkansas", "ca": "california",
+            "co": "colorado", "ct": "connecticut", "de": "delaware", "fl": "florida", "ga": "georgia",
+            "hi": "hawaii", "id": "idaho", "il": "illinois", "in": "indiana", "ia": "iowa",
+            "ks": "kansas", "ky": "kentucky", "la": "louisiana", "me": "maine", "md": "maryland",
+            "ma": "massachusetts", "mi": "michigan", "mn": "minnesota", "ms": "mississippi",
+            "mo": "missouri", "mt": "montana", "ne": "nebraska", "nv": "nevada", "nh": "new hampshire",
+            "nj": "new jersey", "nm": "new mexico", "ny": "new york", "nc": "north carolina",
+            "nd": "north dakota", "oh": "ohio", "ok": "oklahoma", "or": "oregon", "pa": "pennsylvania",
+            "ri": "rhode island", "sc": "south carolina", "sd": "south dakota", "tn": "tennessee",
+            "tx": "texas", "ut": "utah", "vt": "vermont", "va": "virginia", "wa": "washington",
+            "wv": "west virginia", "wi": "wisconsin", "wy": "wyoming", "dc": "district of columbia",
+        }
         location_query = f"{city}, {state}" if state else city
         async with ClientSession(timeout=ClientTimeout(total=10)) as session:
             async with session.get(
                 "https://geocoding-api.open-meteo.com/v1/search",
-                params={"name": location_query, "count": 5, "language": "en", "format": "json"},
+                params={"name": city, "count": 15, "language": "en", "format": "json"},
             ) as response:
                 response.raise_for_status()
                 places = (await response.json()).get("results", [])
             if not places:
                 return web.json_response({"error": f"Could not find {location_query}"}, status=404)
 
-            requested_state = state.casefold()
-            place = (
-                next(
-                    (item for item in places if str(item.get("admin1", "")).casefold() == requested_state),
-                    places[0],
-                )
-                if state
-                else places[0]
-            )
+            requested_state = state.strip().casefold()
+            full_state = US_STATES.get(requested_state, requested_state)
+            if state:
+                matched = [
+                    item for item in places
+                    if str(item.get("admin1", "")).casefold() in {requested_state, full_state}
+                ]
+                if not matched:
+                    return web.json_response({"error": f"Could not find {location_query}"}, status=404)
+                place = matched[0]
+            else:
+                place = places[0]
             async with session.get(
                 "https://api.open-meteo.com/v1/forecast",
                 params={
