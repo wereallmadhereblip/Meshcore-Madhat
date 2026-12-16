@@ -7307,7 +7307,7 @@ function onMqttRegionChange(){let sel=document.getElementById("mqtt-bridge-regio
     setT('device-identity-name',data.name||'Unnamed device');
     let stEl=document.getElementById('device-identity-status');
     if(stEl){stEl.textContent='CONNECTED';stEl.className='header-status connected';}
-    setIdentityRows(data);
+    if(typeof setIdentityRows==='function')setIdentityRows(data);
     setV('device-name',data.name||'');
     setV('custom-radio-frequency',data.radio_freq??'');
     setV('custom-radio-bandwidth',String(data.radio_bw??125));
@@ -7710,7 +7710,7 @@ async function runDeviceCli(presetCmd){
     if(status){status.dataset.state='error';status.textContent=err.message;}
   }finally{if(send)send.disabled=false;if(inp)inp.focus();}
 }
-document.addEventListener('DOMContentLoaded',initDeviceCli);
+document.addEventListener('DOMContentLoaded',initDeviceCli);if(document.readyState!=='loading')initDeviceCli();
 function showDeviceAbout(){window.alert('MeshCore Dashboard\nMeshCore radio controls and local Ollama assistant.\nDevice controls depend on connected firmware capabilities.')}
 const localRegionStorageKey='meshcore-dashboard-regions';
 function readLocalRegions(){try{let parsed=JSON.parse(localStorage.getItem(localRegionStorageKey)||'{}');return {regions:Array.isArray(parsed.regions)?parsed.regions:[],defaultRegion:parsed.defaultRegion||''}}catch(error){return {regions:[],defaultRegion:''}}}
