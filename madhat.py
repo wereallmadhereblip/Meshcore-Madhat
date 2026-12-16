@@ -9988,43 +9988,21 @@ async def device_action_handler(request):
                 cmd_text = str(payload.get("command") or "").strip()
                 if not cmd_text:
                     return web.json_response({"error": "Enter a CLI command"}, status=400)
-                out_str = None
-
-                # First try self-addressed Companion CLI packet (SEND_TXT_MSG with TxtType.CLI_CMD, dst_type=1) just like app.meshcore.nz
-                self_info = getattr(meshcore_instance, "self_info", None) or {}
-                self_pk = str(self_info.get("public_key") or app_state.get("public_key") or "").strip().lower()
-                send_cmd = getattr(commands, "send_cmd", None)
-                if self_pk and len(self_pk) >= 12 and send_cmd is not None:
-                    prefix = self_pk[:12]
-                    queue = asyncio.Queue()
-                    cli_reply_waiters[prefix] = queue
-                    try:
-                        res = await asyncio.wait_for(send_cmd(self_pk, cmd_text, dst_type=1), timeout=8)
-                        if getattr(res, "type", None) != EventType.ERROR:
-                            out_str = str(await asyncio.wait_for(queue.get(), timeout=4))
-                    except Exception:
-                        out_str = None
-                    finally:
-                        cli_reply_waiters.pop(prefix, None)
-
-                # Fallback to RUN_CLI_COMMAND (0x42) for firmware commands like get tx, get radio, ver
-                if out_str is None:
-                    run_cli = getattr(commands, "run_cli_command", None)
-                    if run_cli is None:
-                        return web.json_response({"error": "Unknown command"}, status=400)
-                    res = await asyncio.wait_for(run_cli(cmd_text), timeout=10)
-                    if getattr(res, "type", None) == EventType.ERROR:
-                        err_pl = getattr(res, "payload", None)
-                        err_msg = err_pl.get("reason") if isinstance(err_pl, dict) and err_pl.get("reason") else str(err_pl or "unsupported")
-                        return web.json_response({"error": f"Error: {err_msg}"}, status=400)
-                    pl = getattr(res, "payload", None)
-                    if isinstance(pl, dict):
-                        out_str = str(pl.get("response") or pl.get("text") or pl.get("msg") or json.dumps(pl, default=str))
-                    elif isinstance(pl, str):
-                        out_str = pl
-                    else:
-                        out_str = "OK"
-
+                run_cli = getattr(commands, "run_cli_command", None)
+                if run_cli is None:
+                    return web.json_response({"error": "This MeshCore version does not support CLI commands"}, status=501)
+                res = await asyncio.wait_for(run_cli(cmd_text), timeout=10)
+                if getattr(res, "type", None) == EventType.ERROR:
+                    err_pl = getattr(res, "payload", None)
+                    err_msg = err_pl.get("reason") if isinstance(err_pl, dict) and err_pl.get("reason") else str(err_pl or "unsupported")
+                    return web.json_response({"error": f"Error: {err_msg}"}, status=400)
+                pl = getattr(res, "payload", None)
+                if isinstance(pl, dict):
+                    out_str = str(pl.get("text") or pl.get("response") or pl.get("msg") or json.dumps(pl, default=str)).strip()
+                elif isinstance(pl, str):
+                    out_str = pl.strip()
+                else:
+                    out_str = "OK"
                 log_to_dash(f"Device CLI [{cmd_text}] -> {out_str}")
                 return web.json_response({"message": f"Executed: {cmd_text}", "output": out_str})
             elif action == "refresh_contacts":
