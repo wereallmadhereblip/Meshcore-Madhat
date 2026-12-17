@@ -9406,7 +9406,7 @@ _load_fnb58_energy()
 
 async def fnb58_ble_worker():
     try:
-        from bleak import BleakClient
+        from bleak import BleakScanner, BleakClient
     except Exception as imp_err:
         fnb58_state["error"] = f"bleak unavailable: {imp_err}"
         return
@@ -9417,43 +9417,63 @@ async def fnb58_ble_worker():
     def on_notify(_sender, data: bytearray):
         nonlocal last_save
         raw = bytes(data)
-        if len(raw) >= 15 and raw[0] == 0xAA and raw[1] == 0x04:
-            v = int.from_bytes(raw[2:6], "little") / 100000.0
-            a = int.from_bytes(raw[6:10], "little") / 100000.0
-            if 0.0 <= v <= 35.0 and 0.0 <= a <= 15.0:
-                w = v * a
-                now = time.time()
-                today = time.strftime("%Y-%m-%d")
-                if fnb58_state["day_key"] != today:
-                    fnb58_state["day_key"] = today
-                    fnb58_state["daily_wh"] = 0.0
-                    fnb58_state["daily_mah"] = 0.0
-                prev_ts = fnb58_state["last_ts"]
-                if prev_ts > 0 and 0 < (now - prev_ts) < 10.0:
-                    dt_h = (now - prev_ts) / 3600.0
-                    d_wh = w * dt_h
-                    fnb58_state["daily_wh"] += d_wh
-                    fnb58_state["total_wh"] += d_wh
-                    fnb58_state["daily_mah"] += (a * 1000.0) * dt_h
-                    fnb58_state["total_mah"] += (a * 1000.0) * dt_h
-                    rem = max(0.0, fnb58_state["bank_remaining_wh"] - d_wh)
-                    fnb58_state["bank_remaining_wh"] = rem
-                    fnb58_state["bank_pct"] = round((rem / FNB58_BANK_WH) * 100.0, 1)
-                fnb58_state["last_ts"] = now
-                fnb58_state["voltage_v"] = round(v, 3)
-                fnb58_state["current_a"] = round(a, 3)
-                fnb58_state["power_w"] = round(w, 2)
-                if len(raw) >= 17:
-                    tc = int.from_bytes(raw[15:17], "little", signed=True) / 10.0
-                    if -20.0 <= tc <= 120.0:
-                        fnb58_state["temp_c"] = round(tc, 1)
-                if now - last_save >= 15.0:
-                    _save_fnb58_energy()
-                    last_save = now
+        # Parse concatenated FNIRSI FNB58 sub-packets (0xaa <type> <len> ...)
+        idx = 0
+        while idx + 4 <= len(raw):
+            if raw[idx] != 0xAA:
+                idx += 1
+                continue
+            ptype = raw[idx + 1]
+            plen = raw[idx + 2]
+            end = idx + 3 + plen + 1
+            if end > len(raw):
+                break
+            payload = raw[idx + 3 : idx + 3 + plen]
+            if ptype == 0x04 and plen >= 12:
+                v = int.from_bytes(payload[0:4], "little") / 10000.0
+                a = int.from_bytes(payload[4:8], "little") / 1000.0
+                w = int.from_bytes(payload[8:12], "little") / 1000.0
+                if 0.0 <= v <= 35.0 and 0.0 <= a <= 15.0:
+                    if w <= 0.0:
+                        w = v * a
+                    now = time.time()
+                    today = time.strftime("%Y-%m-%d")
+                    if fnb58_state["day_key"] != today:
+                        fnb58_state["day_key"] = today
+                        fnb58_state["daily_wh"] = 0.0
+                        fnb58_state["daily_mah"] = 0.0
+                    prev_ts = fnb58_state["last_ts"]
+                    if prev_ts > 0 and 0 < (now - prev_ts) < 10.0:
+                        dt_h = (now - prev_ts) / 3600.0
+                        d_wh = w * dt_h
+                        fnb58_state["daily_wh"] += d_wh
+                        fnb58_state["total_wh"] += d_wh
+                        fnb58_state["daily_mah"] += (a * 1000.0) * dt_h
+                        fnb58_state["total_mah"] += (a * 1000.0) * dt_h
+                        rem = max(0.0, fnb58_state["bank_remaining_wh"] - d_wh)
+                        fnb58_state["bank_remaining_wh"] = rem
+                        fnb58_state["bank_pct"] = round((rem / FNB58_BANK_WH) * 100.0, 2)
+                    fnb58_state["last_ts"] = now
+                    fnb58_state["voltage_v"] = round(v, 3)
+                    fnb58_state["current_a"] = round(a, 3)
+                    fnb58_state["power_w"] = round(w, 2)
+                    if now - last_save >= 10.0:
+                        _save_fnb58_energy()
+                        last_save = now
+            elif ptype == 0x05 and plen >= 7:
+                tc = int.from_bytes(payload[5:7], "little", signed=True) / 10.0
+                if -20.0 <= tc <= 120.0:
+                    fnb58_state["temp_c"] = round(tc, 1)
+            idx = end
 
     while True:
         try:
-            async with BleakClient(FNB58_MAC, timeout=12.0) as client:
+            dev = await BleakScanner.find_device_by_address(FNB58_MAC, timeout=10.0)
+            if not dev:
+                fnb58_state["connected"] = False
+                await asyncio.sleep(3.0)
+                continue
+            async with BleakClient(dev, timeout=12.0) as client:
                 fnb58_state["connected"] = True
                 fnb58_state["error"] = ""
                 fnb58_state["last_ts"] = time.time()
@@ -9469,7 +9489,7 @@ async def fnb58_ble_worker():
             fnb58_state["error"] = str(err)
             fnb58_state["last_ts"] = 0.0
             _save_fnb58_energy()
-            await asyncio.sleep(5.0)
+            await asyncio.sleep(4.0)
 
 async def fnb58_handler(request):
     today = time.strftime("%Y-%m-%d")
