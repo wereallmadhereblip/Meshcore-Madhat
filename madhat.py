@@ -9417,7 +9417,6 @@ async def fnb58_ble_worker():
     def on_notify(_sender, data: bytearray):
         nonlocal last_save
         raw = bytes(data)
-        # Parse concatenated FNIRSI FNB58 sub-packets (0xaa <type> <len> ...)
         idx = 0
         while idx + 4 <= len(raw):
             if raw[idx] != 0xAA:
