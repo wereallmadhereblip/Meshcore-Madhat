@@ -7614,11 +7614,11 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 </label>
 <label for="led-banner-speed">Scroll Speed
 <select id="led-banner-speed" onchange="saveLedBannerSettings()">
-<option value="0.3">0.3x (Very Slow)</option>
-<option value="0.45">0.45x (Slow)</option>
+<option value="0.25">0.25x (Ultra Slow)</option>
+<option value="0.4">0.4x (Slow)</option>
 <option value="0.6" selected>0.6x (Smooth Read)</option>
-<option value="0.85">0.85x (Medium)</option>
-<option value="1.15">1.15x (Fast)</option>
+<option value="0.9">0.9x (Normal)</option>
+<option value="1.3">1.3x (Fast)</option>
 </select>
 </label>
 </div>
@@ -9545,7 +9545,7 @@ def queue_led_banner(text: str, kind: str = "custom", color_override: str | None
 
 def _render_and_upload_led(text: str, kind: str, color_name: str):
     from PIL import Image, ImageDraw, ImageFont
-    W, H = 96, 16
+    W, H = 128, 16
     palette = {
         "cyan": (56, 189, 248),
         "green": (74, 222, 128),
@@ -9577,9 +9577,9 @@ def _render_and_upload_led(text: str, kind: str, color_name: str):
     max_x = strip_w - W
     frames = [strip.crop((int((i / (n_frames - 1)) * max_x), 0, int((i / (n_frames - 1)) * max_x) + W, H)) for i in range(n_frames)]
     gif_path = "/tmp/madhat_led_live.gif"
-    frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=55, loop=0)
+    frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=120, loop=0)
     addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
-    spd = str(float(led_banner_cfg.get("speed") or 0.6))
+    spd = str(float(led_banner_cfg.get("speed") or 0.5))
     res = subprocess.run(
         [
             sys.executable, "/opt/coolledux-uploader/coolledux-upload.py",
