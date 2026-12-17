@@ -1014,6 +1014,10 @@ def add_chat_message(target_type, target, direction, text, info=None):
     save_chat_store()
     if direction == "incoming":
         app_state["incoming_message_count"] += 1
+        _is_ch = str(key).startswith("channel:")
+        _snd = str(message.get("sender_name") or target_id)
+        _txt = str(message.get("text") or "")
+        queue_led_banner(f"{_snd}: {_txt}", kind=("channel" if _is_ch else "dm"))
         sender_name = ""
         channel_name = ""
         body = text
@@ -4348,6 +4352,7 @@ async def handle_advertisement(event):
         if str(incoming_advert_events[_idx].get("public_key", "")).lower() == public_key:
             del incoming_advert_events[_idx]
     incoming_advert_events.append(rec)
+    queue_led_banner(f"ADVERT: {rec.get('name') or public_key[:8]} ({rec.get('hops', '?')} hops)", kind="advert")
     if public_key in (app_config.get("room_passwords") or {}):
         asyncio.create_task(auto_relogin_saved_rooms(public_key))
 
@@ -6814,7 +6819,7 @@ async function loadAnalyzerRadioStatus(){let panel=document.getElementById('anal
 async function loadTronAnalyzerRadioStatus(){let panel=document.getElementById('analyzer-radio-status');if(!panel||activeView!=='tron-overview'||analyzerRadioStatusLoading)return;analyzerRadioStatusLoading=true;let groups=[['Radio','radio'],['Core','core'],['Packets','packets']],labels={noise_floor:['Noise floor','dBm'],last_rssi:['Last RSSI','dBm'],last_snr:['Last SNR','dB'],tx_air_secs:['TX airtime','s'],rx_air_secs:['RX airtime','s'],battery_mv:['Battery voltage','mV'],uptime_secs:['Uptime','s'],errors:['Errors',''],queue_len:['Transmit queue',''],recv:['Received packets',''],sent:['Sent packets',''],flood_tx:['Flood TX',''],direct_tx:['Direct TX',''],flood_rx:['Flood RX',''],direct_rx:['Direct RX',''],recv_errors:['Receive errors','']};let state=panel.querySelector('.analyzer-radio-state');if(!state){state=panel.querySelector('.analyzer-detail');if(state)state.className='analyzer-radio-state analyzer-detail'}let contentReady=Boolean(panel.querySelector('[data-stat-key]')),issues=[];try{for(let [title,statsType] of groups){try{let response=await fetch('/api/device-settings/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'stats',stats_type:statsType})}),data=await response.json();if(!response.ok){if(response.status===503){if(state)state.textContent='Connect to a MeshCore radio to view live statistics.';return}throw new Error(data.error||'Statistics unavailable')}let values=data.result&&typeof data.result==='object'&&!Array.isArray(data.result)?data.result:{};let section=panel.querySelector('[data-radio-group="'+statsType+'"]'),list;if(!section){if(!contentReady){panel.replaceChildren();contentReady=true;state=document.createElement('p');state.className='analyzer-radio-state';panel.appendChild(state)}section=document.createElement('section');section.className='analyzer-radio-group';section.dataset.radioGroup=statsType;let heading=document.createElement('h4');heading.textContent=title;list=document.createElement('dl');list.className='analyzer-radio-list';list.dataset.radioGroup=statsType;section.append(heading,list);panel.appendChild(section)}else list=section.querySelector('.analyzer-radio-list');for(let [key,value] of Object.entries(values)){let detail=[...list.querySelectorAll('[data-stat-key]')].find(item=>item.dataset.statKey===key);if(!detail){let term=document.createElement('dt');term.textContent=(labels[key]||[key.replaceAll('_',' ').replace(/\b\w/g,char=>char.toUpperCase()),''])[0];detail=document.createElement('dd');detail.dataset.statKey=key;list.append(term,detail)}let unit=(labels[key]||['',''])[1];detail.textContent=value===null||value===undefined?'Unavailable':String(value)+(unit?' '+unit:'')}}catch(error){issues.push(title)}}let timestamp=panel.querySelector('.analyzer-radio-updated');if(!timestamp){timestamp=document.createElement('p');timestamp.className='analyzer-radio-updated';panel.appendChild(timestamp)}timestamp.textContent='Updated '+fmtTime(new Date());if(state)state.textContent=issues.length?'Some readings did not refresh; previous values are retained.':'LIVE'}finally{analyzerRadioStatusLoading=false}}
 setInterval(()=>{if(activeView==='analyzer')loadAnalyzerRadioStatus();else if(activeView==='tron-overview')loadTronAnalyzerRadioStatus()},15000);
 function updateSearchPlaceholders(){let contactPlaceholder='Search '+mapNodes.length+' contacts';for(let id of ['node-search','map-node-search']){let input=document.getElementById(id);if(input)input.placeholder=contactPlaceholder}let channelSearch=document.getElementById('channel-search');if(channelSearch)channelSearch.placeholder='Search '+meshChannels.length+' channels'}
-async function peers(){let r=await fetch('/api/peers'),d=await r.json();gatewayTelemetry=d.gateway_telemetry||{};mapNodes=d.nodes||[];meshChannels=d.channels||[];peerLimits=d.limits||{};updateAddCapacity();updateSearchPlaceholders();gateway_battery.textContent=gatewayTelemetry.battery!=null?gatewayTelemetry.battery+'%':'Unavailable';system_battery.textContent=d.system_battery!=null?d.system_battery+'%':'Unavailable';if(!mapNodes.some(item=>String(item.id)===selectedNodeId))selectedNodeId='';if(!meshChannels.some(item=>String(item.id)===selectedChannelId))selectedChannelId='';renderConversationTargets('node');renderConversationTargets('channel');if(typeof refreshNoaaTargetLabels==='function')refreshNoaaTargetLabels();renderKnownPeers();renderMapMarkers();renderAnalyzerStats();renderIncomingAdverts(d.incoming_adverts||[]);if(liveTraceMap)renderLiveTraceMarkers();if(typeof refreshLiveMapFeeds==='function')refreshLiveMapFeeds()}
+async function peers(){let r=await fetch('/api/peers'),d=await r.json();gatewayTelemetry=d.gateway_telemetry||{};mapNodes=d.nodes||[];meshChannels=d.channels||[];peerLimits=d.limits||{};updateAddCapacity();updateSearchPlaceholders();gateway_battery.textContent=gatewayTelemetry.battery!=null?gatewayTelemetry.battery+'%':'Unavailable';if(!window._fnb58HasData)system_battery.textContent=d.system_battery!=null?d.system_battery+'%':'Unavailable';if(!mapNodes.some(item=>String(item.id)===selectedNodeId))selectedNodeId='';if(!meshChannels.some(item=>String(item.id)===selectedChannelId))selectedChannelId='';renderConversationTargets('node');renderConversationTargets('channel');if(typeof refreshNoaaTargetLabels==='function')refreshNoaaTargetLabels();renderKnownPeers();renderMapMarkers();renderAnalyzerStats();renderIncomingAdverts(d.incoming_adverts||[]);if(liveTraceMap)renderLiveTraceMarkers();if(typeof refreshLiveMapFeeds==='function')refreshLiveMapFeeds()}
 function parseChannelSender(text){let bracket=text.match(/^\[([^\]]{1,24})\]\s*/);if(bracket)return bracket[1];let colon=text.match(/^([A-Za-z0-9 _-]{1,24}):\s/);if(colon)return colon[1];return null}
 async function history(type,id,boxId,scrollToLatest=false){let box=document.getElementById(boxId);if(!id){box.replaceChildren();updateConversationMenu(type);return}if(type==='node'&&manageNodeId===String(id))return;if(type==='node'&&isRepeaterNode(id)){let note=document.createElement('p');note.className='map-empty';note.textContent='Direct messages are not supported for repeater nodes.';box.replaceChildren(note);return}try{let response=await fetch('/api/chat-history?target_type='+encodeURIComponent(type)+'&target='+encodeURIComponent(id)),data=await response.json();if(!response.ok)throw new Error(data.error||'Message history could not be loaded');updateConversationMenu(type,data.metadata||{});let wasAtLatest=box.scrollHeight-box.clientHeight-box.scrollTop<=40,previousTop=box.scrollTop,previousBehavior=box.style.scrollBehavior;box.style.scrollBehavior='auto';box.replaceChildren();let peerName=type==='node'?(mapNodes.find(item=>String(item.id)===id)?.name||id):(meshChannels.find(item=>String(item.id)===id)?.name||('Channel '+id));for(let message of data.messages||[]){let outgoing=message.direction==='outgoing';let item=document.createElement('div');item.className='chat-message '+(outgoing?'outgoing':'incoming');let sender=outgoing?'You':(type==='channel'?(parseChannelSender(message.text)||peerName):(message.sender_name||parseChannelSender(message.text)||peerName));let meta=document.createElement('div');meta.className='chat-message-meta';let avatar=document.createElement('span');avatar.className='chat-avatar';avatar.style.background=hashColor(outgoing?'you':(message.sender_name||id));avatar.textContent=sender.charAt(0)||'?';let senderLabel=document.createElement('span');senderLabel.className='chat-sender';senderLabel.textContent=sender;let time=document.createElement('span');time.className='chat-time';let timeStr=fmtTime(message.timestamp,message.sort_timestamp);if(!outgoing&&Number.isInteger(Number(message.path_len))&&Number(message.path_len)>=0){let hLen=Number(message.path_len);let modeEl=document.getElementById('path-hash-mode');let fallbackBytes=(modeEl&&['0','1','2'].includes(modeEl.value))?(Number(modeEl.value)+1):1;let hBytes=Number(message.path_hash_bytes)||(Array.isArray(message.path_nodes)&&message.path_nodes[0]?Math.max(1,Math.round(String(message.path_nodes[0]).length/2)):fallbackBytes);let hopLabel=hLen===0?'Direct':(hLen+(hLen===1?' hop':' hops'));timeStr+=' · '+hopLabel+' ('+hBytes+'-byte)'}time.textContent=timeStr;let body=document.createElement('div');body.className='chat-message-body';body.textContent=message.text;if(outgoing){let status=document.createElement('span');status.className='chat-status';let statusLabels={sent:'Sent',delivered:'Delivered',failed:'Failed'},heardCount=Number(message.heard);status.textContent=message.status==='delivered'&&Number.isInteger(heardCount)&&heardCount>0?'Delivered · '+heardCount+' heard':(statusLabels[message.status]||'Sent');let bubble=document.createElement('div');bubble.className='chat-bubble';bubble.append(body);meta.className='chat-caption';meta.append(status,time);item.append(bubble,meta)}else{let bubble=document.createElement('div'),caption=document.createElement('div');bubble.className='chat-bubble';bubble.append(body);meta.append(avatar,senderLabel);caption.className='chat-caption';caption.append(time);item.append(meta,bubble,caption)}item.tabIndex=0;item.setAttribute('role','button');item.oncontextmenu=event=>{event.preventDefault();openMessageActions(type,id,message,sender,data.blocked||[])};item.onkeydown=event=>{if(event.key==='Enter')openMessageActions(type,id,message,sender,data.blocked||[])};box.appendChild(item)}for(let p of (pendingOutgoing.get(type+':'+id)||[])){let pItem=document.createElement('div'),pBub=document.createElement('div'),pBody=document.createElement('div'),pCap=document.createElement('div'),pSt=document.createElement('span'),pTm=document.createElement('span');pItem.className='chat-message outgoing';pBub.className='chat-bubble';pBody.className='chat-message-body';pBody.textContent=p.text;pBub.append(pBody);pCap.className='chat-caption';pSt.className='chat-status';pSt.textContent='Sending...';pTm.className='chat-time';pTm.textContent=p.time;pCap.append(pSt,pTm);pItem.append(pBub,pCap);box.appendChild(pItem);}box.scrollTop=scrollToLatest||wasAtLatest?box.scrollHeight:previousTop;box.style.scrollBehavior=previousBehavior}catch(error){box.textContent=error.message}}
 async function deleteTarget(type){let selected=type==='node'?selectedNodeId:selectedChannelId;if(!selected)return;if(!confirm('Delete this '+type+' from the device? This cannot be undone.'))return;let response=await fetch('/api/delete-target',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target_type:type,target:selected})}),data=await response.json();if(!response.ok){alert(data.error||'Delete failed');return}if(type==='node'){selectedNodeId=null;document.getElementById('node-chat-title').textContent='Select a node';document.getElementById('node-chat-detail').textContent='Choose a node to view its conversation.';document.getElementById('node-send').disabled=true;document.getElementById('node-chat-history').replaceChildren()}else{selectedChannelId=null;document.getElementById('channel-chat-title').textContent='Select a channel';document.getElementById('channel-chat-detail').textContent='Choose a channel to view its conversation.';document.getElementById('channel-send').disabled=true;document.getElementById('channel-chat-history').replaceChildren()}updateConversationMenu(type);let menu=document.getElementById(type+'-chat-options');if(menu)menu.open=false;await peers()}
@@ -7578,7 +7583,57 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 <main id="settings-view" class="view-panel page-view" hidden>
 <div class="settings-layout">
 <section class="card"><div class="panel-heading"><div><span class="eyebrow">APPLICATION</span><h2>Settings</h2></div><span class="panel-index">04</span></div>
-<div class="settings-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="settings-tab" role="tab" data-settings-tab="weather" aria-pressed="true" onclick="showSettingsTab('weather')">Weather</button><button type="button" class="settings-tab" role="tab" data-settings-tab="ollama" aria-pressed="false" onclick="showSettingsTab('ollama')">Ollama</button><button type="button" class="settings-tab" role="tab" data-settings-tab="bot" aria-pressed="false" onclick="showSettingsTab('bot')">Bot</button><button type="button" class="settings-tab" role="tab" data-settings-tab="config" aria-pressed="false" onclick="showSettingsTab('config')">Update</button><button type="button" class="settings-tab" role="tab" data-settings-tab="banner" aria-pressed="false" onclick="showSettingsTab('banner')">Banner</button><button type="button" class="settings-tab" role="tab" data-settings-tab="logs" aria-pressed="false" onclick="showSettingsTab('logs')">Logs</button><button type="button" class="settings-tab" role="tab" data-settings-tab="security" aria-pressed="false" onclick="showSettingsTab('security')">Security</button><button type="button" class="settings-tab" role="tab" data-settings-tab="preferences" aria-pressed="false" onclick="showSettingsTab('preferences')">Themes</button></div>
+<div class="settings-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="settings-tab" role="tab" data-settings-tab="weather" aria-pressed="true" onclick="showSettingsTab('weather')">Weather</button><button type="button" class="settings-tab" role="tab" data-settings-tab="ollama" aria-pressed="false" onclick="showSettingsTab('ollama')">Ollama</button><button type="button" class="settings-tab" role="tab" data-settings-tab="bot" aria-pressed="false" onclick="showSettingsTab('bot')">Bot</button><button type="button" class="settings-tab" role="tab" data-settings-tab="config" aria-pressed="false" onclick="showSettingsTab('config')">Update</button><button type="button" class="settings-tab" role="tab" data-settings-tab="banner" aria-pressed="false" onclick="showSettingsTab('banner')">Banner</button><button type="button" class="settings-tab" role="tab" data-settings-tab="led" aria-pressed="false" onclick="showSettingsTab('led');loadLedBannerSettings()">LED Banner</button><button type="button" class="settings-tab" role="tab" data-settings-tab="logs" aria-pressed="false" onclick="showSettingsTab('logs')">Logs</button><button type="button" class="settings-tab" role="tab" data-settings-tab="security" aria-pressed="false" onclick="showSettingsTab('security')">Security</button><button type="button" class="settings-tab" role="tab" data-settings-tab="preferences" aria-pressed="false" onclick="showSettingsTab('preferences')">Themes</button></div>
+<section id="settings-led-panel" class="settings-tab-panel" hidden>
+<div class="settings-grid">
+<div class="settings-item">
+<span class="header-label">COOLLEDUX 96×16 BLE DISPLAY</span>
+<h3 style="margin:4px 0 8px">LED Banner Output Mode</h3>
+<label for="led-banner-mode">Display Mode
+<select id="led-banner-mode" onchange="saveLedBannerSettings()">
+<option value="off">Off (Disabled)</option>
+<option value="adverts">Incoming Adverts Only</option>
+<option value="notifications">Notifications Only (DMs & Channels)</option>
+<option value="both">Both (Incoming Adverts + Notifications)</option>
+</select>
+</label>
+<div style="display:flex;gap:14px;margin-top:8px;flex-wrap:wrap">
+<label><input type="checkbox" id="led-notify-dms" checked onchange="saveLedBannerSettings()"> Direct Messages (DMs)</label>
+<label><input type="checkbox" id="led-notify-channels" checked onchange="saveLedBannerSettings()"> Channel Messages</label>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+<label for="led-banner-color">Text Color
+<select id="led-banner-color" onchange="saveLedBannerSettings()">
+<option value="cyan">Cyan</option>
+<option value="green">Green</option>
+<option value="yellow">Yellow</option>
+<option value="magenta">Magenta</option>
+<option value="red">Red</option>
+<option value="white">White</option>
+</select>
+</label>
+<label for="led-banner-speed">Scroll Speed
+<select id="led-banner-speed" onchange="saveLedBannerSettings()">
+<option value="0.6">0.6x (Relaxed)</option>
+<option value="0.8">0.8x (Smooth)</option>
+<option value="1.0" selected>1.0x (Standard)</option>
+<option value="1.4">1.4x (Fast)</option>
+</select>
+</label>
+</div>
+<p id="led-banner-status" class="settings-description" style="margin-top:8px">Connected to CoolLEDUX (01:00:00:EB:CB:78)</p>
+</div>
+<div class="settings-item">
+<span class="header-label">CUSTOM MESSAGE & TEST</span>
+<h3 style="margin:4px 0 8px">Send Text to LED Sign</h3>
+<div style="display:flex;gap:8px;margin-top:6px">
+<input id="led-banner-custom" placeholder="Type text to scroll on LED sign..." maxlength="100" style="flex:1">
+<button type="button" style="width:auto;padding:0 14px" onclick="sendCustomLedBanner()">Send</button>
+</div>
+<p class="settings-description" style="margin-top:8px">Custom messages automatically include a pixel-art MadHat icon and sweep smoothly across all 96 LEDs.</p>
+</div>
+</div>
+</section>
 <section id="settings-preferences-panel" class="settings-tab-panel" hidden>
 <div class="settings-grid">
 <div class="settings-item"><div class="theme-control-row"><label for="theme-mode-select">Theme</label><select id="theme-mode-select" onchange="selectThemeMode(this.value)"><option value="tron">TRON</option><option value="tron2">TRON 2</option><option value="classic">Classic</option></select></div><div id="classic-theme-control" class="theme-control-row"><label for="theme-select">Colors</label><select id="theme-select" onchange="selectClassicTheme(this.value)"><option value="midnight">Midnight</option><option value="light">Light</option><option value="ocean">Ocean</option><option value="amber">Amber</option><option value="linux">Linux Console</option><option value="macos">macOS</option><option value="cyberpunk">Hacker Cyberpunk</option></select></div><p class="settings-description">Select TRON mode or choose Classic with a color palette.</p></div>
@@ -8166,7 +8221,7 @@ async function pollFnb58Power(){
     let totEl=document.getElementById('fnb58_total');
     let pctStr=`${Math.round(Number(d.bank_pct??94))}%`;
     if(sysEl){
-      if(d.connected&&d.voltage_v!=null){
+      if(d.connected&&d.voltage_v!=null){window._fnb58HasData=true;
         let w=Number(d.power_w||0);
         let eta=w>0.1?` · ~${(Number(d.bank_remaining_wh||0)/w).toFixed(1)}h left`:'';
         sysEl.textContent=`${pctStr} · ${Number(d.voltage_v).toFixed(2)}V · ${Number(d.current_a).toFixed(2)}A (${w.toFixed(1)}W)`;
@@ -9431,6 +9486,148 @@ async def fnb58_calibrate_handler(request):
     fnb58_state["bank_remaining_wh"] = round(FNB58_BANK_WH * (pct / 100.0), 4)
     _save_fnb58_energy()
     return web.json_response(fnb58_state)
+
+
+# --- CoolLEDUX 96x16 BLE LED Banner Integration (01:00:00:EB:CB:78) ---
+LED_BANNER_FILE = Path(__file__).resolve().parent / "led_banner.json"
+led_banner_cfg = {
+    "address": os.environ.get("COOLLEDUX_MAC", "01:00:00:EB:CB:78").strip(),
+    "mode": "both",          # off | adverts | notifications | both
+    "notify_dms": True,
+    "notify_channels": True,
+    "color": "cyan",         # cyan | green | yellow | magenta | red | white
+    "speed": 1.0,
+    "last_sent": "",
+    "last_status": "Ready",
+}
+_led_queue: list[tuple[str, str, str]] = []
+_led_lock = threading.Lock()
+
+def _load_led_cfg():
+    try:
+        if LED_BANNER_FILE.exists():
+            saved = json.loads(LED_BANNER_FILE.read_text(encoding="utf-8"))
+            if isinstance(saved, dict):
+                led_banner_cfg.update({k: v for k, v in saved.items() if k in led_banner_cfg})
+    except Exception:
+        pass
+
+def _save_led_cfg():
+    try:
+        LED_BANNER_FILE.write_text(json.dumps({
+            k: led_banner_cfg[k] for k in ("address", "mode", "notify_dms", "notify_channels", "color", "speed")
+        }), encoding="utf-8")
+    except Exception:
+        pass
+
+_load_led_cfg()
+
+def queue_led_banner(text: str, kind: str = "custom", color_override: str | None = None):
+    clean = " ".join(str(text or "").split()).strip()
+    if not clean:
+        return
+    mode = str(led_banner_cfg.get("mode") or "off").lower()
+    if kind != "custom":
+        if mode == "off":
+            return
+        if kind == "advert" and mode not in ("adverts", "both"):
+            return
+        if kind == "dm" and (mode not in ("notifications", "both") or not led_banner_cfg.get("notify_dms", True)):
+            return
+        if kind == "channel" and (mode not in ("notifications", "both") or not led_banner_cfg.get("notify_channels", True)):
+            return
+    color = color_override or ("green" if kind == "advert" else ("yellow" if kind == "dm" else str(led_banner_cfg.get("color") or "cyan")))
+    with _led_lock:
+        if len(_led_queue) >= 6:
+            _led_queue.pop(0)
+        _led_queue.append((clean[:120], kind, color))
+
+def _render_and_upload_led(text: str, kind: str, color_name: str):
+    from PIL import Image, ImageDraw, ImageFont
+    W, H = 96, 16
+    palette = {
+        "cyan": (56, 189, 248),
+        "green": (74, 222, 128),
+        "yellow": (250, 204, 21),
+        "magenta": (217, 70, 239),
+        "red": (248, 113, 113),
+        "white": (248, 250, 252),
+    }
+    rgb = palette.get(color_name, (56, 189, 248))
+    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    font = ImageFont.truetype(font_path, 13) if os.path.exists(font_path) else ImageFont.load_default()
+    tw = max(16, font.getbbox(text)[2])
+    icon_w = 16
+    strip_w = W + icon_w + tw + 18 + W
+    strip = Image.new("RGB", (strip_w, H), (0, 0, 0))
+    d = ImageDraw.Draw(strip)
+    x0 = W
+    if kind == "advert":
+        d.line([x0+6, 4, x0+6, 14], fill=(56, 189, 248), width=2)
+        d.point([(x0+3, 3), (x0+9, 3), (x0+2, 5), (x0+10, 5), (x0+4, 5), (x0+8, 5)], fill=(74, 222, 128))
+    elif kind in ("dm", "channel"):
+        d.polygon([(x0+7, 2), (x0+3, 8), (x0+6, 8), (x0+5, 14), (x0+10, 8), (x0+7, 8)], fill=(250, 204, 21))
+    else:
+        d.rectangle([x0+3, 3, x0+10, 10], fill=(217, 70, 239))
+        d.rectangle([x0+3, 8, x0+10, 9], fill=(56, 189, 248))
+        d.rectangle([x0+1, 11, x0+12, 12], fill=(217, 70, 239))
+    d.text((x0 + icon_w, 1), text, font=font, fill=rgb)
+    n_frames = 40
+    max_x = strip_w - W
+    frames = [strip.crop((int((i / (n_frames - 1)) * max_x), 0, int((i / (n_frames - 1)) * max_x) + W, H)) for i in range(n_frames)]
+    gif_path = "/tmp/madhat_led_live.gif"
+    frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=55, loop=0)
+    addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
+    spd = str(float(led_banner_cfg.get("speed") or 1.0))
+    res = subprocess.run(
+        [sys.executable, "/opt/coolledux-uploader/coolledux-upload.py", gif_path, "--address", addr, "--speed", spd, "--quiet", "--force"],
+        capture_output=True, text=True, timeout=35
+    )
+    if res.returncode == 0:
+        led_banner_cfg["last_sent"] = text
+        led_banner_cfg["last_status"] = f"Displayed at {time.strftime('%I:%M:%S %p')}"
+    else:
+        led_banner_cfg["last_status"] = f"Upload err: {(res.stderr or res.stdout or '').strip()[:80]}"
+
+def _led_banner_worker():
+    while True:
+        item = None
+        with _led_lock:
+            if _led_queue:
+                item = _led_queue.pop(0)
+        if item:
+            try:
+                _render_and_upload_led(*item)
+            except Exception as exc:
+                led_banner_cfg["last_status"] = f"Error: {str(exc)[:80]}"
+            time.sleep(1.5)
+        else:
+            time.sleep(0.5)
+
+async def led_banner_get_handler(request):
+    return web.json_response(led_banner_cfg)
+
+async def led_banner_post_handler(request):
+    data = await read_json_object(request) or {}
+    if "mode" in data and str(data["mode"]) in ("off", "adverts", "notifications", "both"):
+        led_banner_cfg["mode"] = str(data["mode"])
+    if "notify_dms" in data:
+        led_banner_cfg["notify_dms"] = bool(data["notify_dms"])
+    if "notify_channels" in data:
+        led_banner_cfg["notify_channels"] = bool(data["notify_channels"])
+    if "color" in data and str(data["color"]) in ("cyan", "green", "yellow", "magenta", "red", "white"):
+        led_banner_cfg["color"] = str(data["color"])
+    if "speed" in data:
+        led_banner_cfg["speed"] = max(0.2, min(2.0, float(data["speed"])))
+    if "address" in data and str(data["address"]).strip():
+        led_banner_cfg["address"] = str(data["address"]).strip()
+    _save_led_cfg()
+    if data.get("test_text"):
+        queue_led_banner(str(data["test_text"]), kind="custom")
+    elif data.get("turn_off_panel"):
+        addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
+        threading.Thread(target=lambda: subprocess.run([sys.executable, "/opt/coolledux-uploader/coolledux-upload.py", "--address", addr, "--brightness", "5", "--quiet"], timeout=20), daemon=True).start()
+    return web.json_response(led_banner_cfg)
 
 async def livemap_feed_handler(request):
     import urllib.request
@@ -11257,6 +11454,9 @@ def create_app():
     app.router.add_post("/api/contacts/manage", manage_contact_handler)
     app.router.add_get("/api/livemap-feed", livemap_feed_handler)
     app.router.add_get("/api/fnb58", fnb58_handler)
+    app.router.add_get("/api/led-banner", led_banner_get_handler)
+    app.router.add_post("/api/led-banner", led_banner_post_handler)
+    threading.Thread(target=_led_banner_worker, daemon=True).start()
     app.router.add_post("/api/fnb58/calibrate", fnb58_calibrate_handler)
     threading.Thread(target=lambda: asyncio.run(fnb58_ble_worker()), daemon=True).start()
     app.router.add_get("/api/device-settings", device_settings_handler)
