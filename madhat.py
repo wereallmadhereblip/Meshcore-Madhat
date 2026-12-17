@@ -5207,7 +5207,7 @@ body[data-theme="tron"]{color-scheme:dark;--page-bg:#040b12;--panel-bg:#071521;-
 .brand-copy h1{margin:0;color:var(--text);font-size:16px;font-weight:600;line-height:1.2}
 .brand-copy h1 span{color:var(--accent);font-weight:500}
 .header-label,.eyebrow{display:block;margin-bottom:3px;color:var(--muted);font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase}
-.header-meta{display:flex;align-items:center;gap:16px;min-width:0}
+.header-meta{margin-left:8px !important;display:flex;align-items:center;gap:16px;min-width:0}
 .header-meta-item{display:flex;flex-direction:column;justify-content:center;gap:3px;min-width:0;padding:0;border:0;background:transparent}
 .battery-readings{display:flex;align-items:baseline;gap:12px}.battery-reading{display:flex;align-items:baseline;gap:4px}
 .header-meta-item.weather-widget{min-width:170px}
@@ -7548,7 +7548,7 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 <nav class="top-nav" aria-label="Dashboard pages"><button type="button" class="nav-tab" data-view="nodes" aria-pressed="true" onclick="showView('nodes')">Nodes</button><button type="button" class="nav-tab" data-view="openwebrx" aria-pressed="false" onclick="showView('openwebrx')">OpenWebRX+</button><button type="button" class="nav-tab" data-view="livemap" aria-pressed="false" onclick="showView('livemap')">Live Map</button><button type="button" class="nav-tab" data-view="channels" aria-pressed="false" onclick="showView('channels')">Channels</button><button type="button" class="nav-tab" data-view="map" aria-pressed="false" onclick="showView('map')">Map <span class="nav-count" id="map-node-count" hidden>0</span></button><button type="button" class="nav-tab" data-view="analyzer" aria-pressed="false" onclick="showView('analyzer')">RX Log <span class="nav-count" id="analyzer-count" hidden>0</span></button><button type="button" class="nav-tab" data-view="settings" aria-pressed="false" onclick="showView('settings')">App Settings</button><button type="button" class="nav-tab" data-view="device-settings" aria-pressed="false" onclick="showView('device-settings')">Device Settings</button></nav>
 <div class="header-meta">
 <div id="banner-item-link" class="header-meta-item"><span id="status" class="header-status disconnected">DISCONNECTED</span></div>
-<div id="banner-item-battery" class="header-meta-item"><div class="battery-readings"><span class="battery-reading"><span class="header-label">RADIO</span><span id="gateway_battery" class="header-metric">Unavailable</span></span><span class="battery-reading"><span class="header-label">SYSTEM</span><span id="system_battery" class="header-metric">Unavailable</span></span></div></div>
+<div id="banner-item-battery" class="header-meta-item"><div class="battery-readings"><span class="battery-reading"><span class="header-label">RADIO</span><span id="gateway_battery" class="header-metric">Unavailable</span></span><span class="battery-reading" style="cursor:pointer" onclick="calibrateFnb58Bank()" title="20,000 mAh bank (click to set % after recharge)"><span class="header-label">SYSTEM</span><span id="system_battery" class="header-metric">94% · Connecting...</span></span><span class="battery-reading" title="Resets automatically every 24h at midnight"><span class="header-label">DAILY (24H)</span><span id="fnb58_daily" class="header-metric">0.00 Wh</span></span><span class="battery-reading" title="Total cumulative energy since tracking started"><span class="header-label">TOTAL</span><span id="fnb58_total" class="header-metric">0.00 Wh</span></span></div></div>
 <div id="banner-item-weather" class="header-meta-item weather-widget" aria-live="polite"><span id="weather-location" class="header-label weather-place">Location not set</span><div class="weather-current"><span id="weather-icon" class="weather-icon" role="img" aria-label="Weather condition unavailable" title="Weather condition unavailable"></span><strong id="weather-temperature">--°F</strong><span id="weather-condition">Set location</span><span id="weather-extra" class="weather-extra"></span></div></div>
 <div id="banner-item-time" class="header-meta-item"><span id="current-datetime" class="header-metric">--</span></div>
 </div>
@@ -8146,6 +8146,51 @@ input.addEventListener('focus',()=>box.classList.add('open'));
 document.addEventListener('pointerdown',e=>{if(!box.contains(e.target))box.classList.remove('open')});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')box.classList.remove('open')});
 })();
+
+async function calibrateFnb58Bank(){
+  let cur=document.getElementById('system_battery')?.textContent||'94%';
+  let val=window.prompt('Enter current 20,000 mAh battery bank percentage (0–100):',parseFloat(cur)||94);
+  if(val===null)return;
+  let pct=Number(val);
+  if(!Number.isFinite(pct)||pct<0||pct>100)return;
+  await fetch('/api/fnb58/calibrate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pct})});
+  pollFnb58Power();
+}
+async function pollFnb58Power(){
+  try{
+    let r=await fetch('/api/fnb58');
+    if(!r.ok)return;
+    let d=await r.json();
+    let sysEl=document.getElementById('system_battery');
+    let dayEl=document.getElementById('fnb58_daily');
+    let totEl=document.getElementById('fnb58_total');
+    let pctStr=`${Math.round(Number(d.bank_pct??94))}%`;
+    if(sysEl){
+      if(d.connected&&d.voltage_v!=null){
+        let w=Number(d.power_w||0);
+        let eta=w>0.1?` · ~${(Number(d.bank_remaining_wh||0)/w).toFixed(1)}h left`:'';
+        sysEl.textContent=`${pctStr} · ${Number(d.voltage_v).toFixed(2)}V · ${Number(d.current_a).toFixed(2)}A (${w.toFixed(1)}W)`;
+        sysEl.title=`20,000 mAh Bank: ${d.bank_pct}% (${Number(d.bank_remaining_wh||0).toFixed(1)}/74.0 Wh${eta}) + Heltec V4.2 3,000 mAh · Click to calibrate %`;
+      }else{
+        sysEl.textContent=`${pctStr} · ${d.connected?'Waiting...':'BLE Scanning...'}`;
+      }
+    }
+    if(dayEl){
+      let dwh=Number(d.daily_wh||0);
+      dayEl.textContent=dwh>=1000?`${(dwh/1000).toFixed(2)} kWh`:`${dwh.toFixed(2)} Wh`;
+      dayEl.title=`Daily (${d.day_key}): ${dwh.toFixed(3)} Wh / ${Math.round(d.daily_mah||0)} mAh (resets every 24h at midnight)`;
+    }
+    if(totEl){
+      let twh=Number(d.total_wh||0);
+      totEl.textContent=twh>=1000?`${(twh/1000).toFixed(2)} kWh`:`${twh.toFixed(2)} Wh`;
+      totEl.title=`Total cumulative: ${twh.toFixed(3)} Wh / ${Math.round(d.total_mah||0)} mAh`;
+    }
+  }catch(e){}
+}
+setInterval(pollFnb58Power,1500);
+if(document.readyState!=='loading')pollFnb58Power();
+else document.addEventListener('DOMContentLoaded',pollFnb58Power);
+
 </script>
 </body></html>'''
 
@@ -9257,6 +9302,135 @@ async def trace_contact_handler(request):
     log_to_dash(f"Trace Path to {display_name(data.get('target'), entry)}: {summary}")
     return web.json_response({"ok": True, "rtt_ms": rtt_ms, "summary": summary, "path": path_items})
 
+
+
+FNB58_MAC = os.environ.get("FNB58_MAC", "98:DA:10:02:CC:0A").strip()
+FNB58_BANK_WH = 74.0
+FNB58_STATE_FILE = Path(__file__).resolve().parent / "fnb58_energy.json"
+fnb58_state = {
+    "connected": False, "voltage_v": None, "current_a": None, "power_w": None, "temp_c": None,
+    "bank_pct": 94.0, "bank_remaining_wh": round(FNB58_BANK_WH * 0.94, 4),
+    "daily_wh": 0.0, "daily_mah": 0.0, "total_wh": 0.0, "total_mah": 0.0,
+    "day_key": time.strftime("%Y-%m-%d"), "last_ts": 0.0, "error": "",
+}
+
+def _load_fnb58_energy():
+    try:
+        if FNB58_STATE_FILE.exists():
+            saved = json.loads(FNB58_STATE_FILE.read_text(encoding="utf-8"))
+            today = time.strftime("%Y-%m-%d")
+            fnb58_state["total_wh"] = float(saved.get("total_wh") or 0.0)
+            fnb58_state["total_mah"] = float(saved.get("total_mah") or 0.0)
+            if "bank_remaining_wh" in saved:
+                rem = max(0.0, min(FNB58_BANK_WH, float(saved["bank_remaining_wh"])))
+                fnb58_state["bank_remaining_wh"] = rem
+                fnb58_state["bank_pct"] = round((rem / FNB58_BANK_WH) * 100.0, 1)
+            if saved.get("day_key") == today:
+                fnb58_state["daily_wh"] = float(saved.get("daily_wh") or 0.0)
+                fnb58_state["daily_mah"] = float(saved.get("daily_mah") or 0.0)
+            fnb58_state["day_key"] = today
+    except Exception:
+        pass
+
+def _save_fnb58_energy():
+    try:
+        FNB58_STATE_FILE.write_text(json.dumps({
+            "day_key": fnb58_state["day_key"],
+            "bank_remaining_wh": round(fnb58_state["bank_remaining_wh"], 5),
+            "bank_pct": round(fnb58_state["bank_pct"], 2),
+            "daily_wh": round(fnb58_state["daily_wh"], 5),
+            "daily_mah": round(fnb58_state["daily_mah"], 3),
+            "total_wh": round(fnb58_state["total_wh"], 5),
+            "total_mah": round(fnb58_state["total_mah"], 3),
+        }), encoding="utf-8")
+    except Exception:
+        pass
+
+_load_fnb58_energy()
+
+async def fnb58_ble_worker():
+    try:
+        from bleak import BleakClient
+    except Exception as imp_err:
+        fnb58_state["error"] = f"bleak unavailable: {imp_err}"
+        return
+    WRITE_UUID = "0000ffe9-0000-1000-8000-00805f9b34fb"
+    NOTIFY_UUID = "0000ffe4-0000-1000-8000-00805f9b34fb"
+    last_save = time.time()
+
+    def on_notify(_sender, data: bytearray):
+        nonlocal last_save
+        raw = bytes(data)
+        if len(raw) >= 15 and raw[0] == 0xAA and raw[1] == 0x04:
+            v = int.from_bytes(raw[2:6], "little") / 100000.0
+            a = int.from_bytes(raw[6:10], "little") / 100000.0
+            if 0.0 <= v <= 35.0 and 0.0 <= a <= 15.0:
+                w = v * a
+                now = time.time()
+                today = time.strftime("%Y-%m-%d")
+                if fnb58_state["day_key"] != today:
+                    fnb58_state["day_key"] = today
+                    fnb58_state["daily_wh"] = 0.0
+                    fnb58_state["daily_mah"] = 0.0
+                prev_ts = fnb58_state["last_ts"]
+                if prev_ts > 0 and 0 < (now - prev_ts) < 10.0:
+                    dt_h = (now - prev_ts) / 3600.0
+                    d_wh = w * dt_h
+                    fnb58_state["daily_wh"] += d_wh
+                    fnb58_state["total_wh"] += d_wh
+                    fnb58_state["daily_mah"] += (a * 1000.0) * dt_h
+                    fnb58_state["total_mah"] += (a * 1000.0) * dt_h
+                    rem = max(0.0, fnb58_state["bank_remaining_wh"] - d_wh)
+                    fnb58_state["bank_remaining_wh"] = rem
+                    fnb58_state["bank_pct"] = round((rem / FNB58_BANK_WH) * 100.0, 1)
+                fnb58_state["last_ts"] = now
+                fnb58_state["voltage_v"] = round(v, 3)
+                fnb58_state["current_a"] = round(a, 3)
+                fnb58_state["power_w"] = round(w, 2)
+                if len(raw) >= 17:
+                    tc = int.from_bytes(raw[15:17], "little", signed=True) / 10.0
+                    if -20.0 <= tc <= 120.0:
+                        fnb58_state["temp_c"] = round(tc, 1)
+                if now - last_save >= 15.0:
+                    _save_fnb58_energy()
+                    last_save = now
+
+    while True:
+        try:
+            async with BleakClient(FNB58_MAC, timeout=12.0) as client:
+                fnb58_state["connected"] = True
+                fnb58_state["error"] = ""
+                fnb58_state["last_ts"] = time.time()
+                await client.start_notify(NOTIFY_UUID, on_notify)
+                await client.write_gatt_char(WRITE_UUID, bytes([0xAA, 0x81, 0x00, 0xF4]), response=False)
+                await asyncio.sleep(0.15)
+                await client.write_gatt_char(WRITE_UUID, bytes([0xAA, 0x82, 0x00, 0xA7]), response=False)
+                while client.is_connected:
+                    await asyncio.sleep(1.0)
+                    await client.write_gatt_char(WRITE_UUID, bytes([0xAA, 0x83, 0x00, 0x9E]), response=False)
+        except Exception as err:
+            fnb58_state["connected"] = False
+            fnb58_state["error"] = str(err)
+            fnb58_state["last_ts"] = 0.0
+            _save_fnb58_energy()
+            await asyncio.sleep(5.0)
+
+async def fnb58_handler(request):
+    today = time.strftime("%Y-%m-%d")
+    if fnb58_state["day_key"] != today:
+        fnb58_state["day_key"] = today
+        fnb58_state["daily_wh"] = 0.0
+        fnb58_state["daily_mah"] = 0.0
+        _save_fnb58_energy()
+    return web.json_response(fnb58_state)
+
+async def fnb58_calibrate_handler(request):
+    data = await read_json_object(request) or {}
+    pct = max(0.0, min(100.0, float(data.get("pct", 100.0))))
+    fnb58_state["bank_pct"] = round(pct, 1)
+    fnb58_state["bank_remaining_wh"] = round(FNB58_BANK_WH * (pct / 100.0), 4)
+    _save_fnb58_energy()
+    return web.json_response(fnb58_state)
 
 async def livemap_feed_handler(request):
     import urllib.request
@@ -11082,6 +11256,9 @@ def create_app():
     app.router.add_post("/api/contacts/path", contact_path_handler)
     app.router.add_post("/api/contacts/manage", manage_contact_handler)
     app.router.add_get("/api/livemap-feed", livemap_feed_handler)
+    app.router.add_get("/api/fnb58", fnb58_handler)
+    app.router.add_post("/api/fnb58/calibrate", fnb58_calibrate_handler)
+    asyncio.create_task(fnb58_ble_worker())
     app.router.add_get("/api/device-settings", device_settings_handler)
     app.router.add_post("/api/device-settings/action", device_action_handler)
     app.router.add_get("/api/device-settings/export", device_gpx_export_handler)
