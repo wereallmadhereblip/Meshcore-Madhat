@@ -11258,7 +11258,7 @@ def create_app():
     app.router.add_get("/api/livemap-feed", livemap_feed_handler)
     app.router.add_get("/api/fnb58", fnb58_handler)
     app.router.add_post("/api/fnb58/calibrate", fnb58_calibrate_handler)
-    app.on_startup.append(lambda _app: asyncio.create_task(fnb58_ble_worker()))
+    threading.Thread(target=lambda: asyncio.run(fnb58_ble_worker()), daemon=True).start()
     app.router.add_get("/api/device-settings", device_settings_handler)
     app.router.add_post("/api/device-settings/action", device_action_handler)
     app.router.add_get("/api/device-settings/export", device_gpx_export_handler)
