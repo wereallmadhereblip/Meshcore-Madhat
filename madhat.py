@@ -7782,7 +7782,7 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 <span class="header-label">COOLLEDUX 96×16 BLE DISPLAY</span>
 <h3 style="margin:4px 0 8px">LED Banner Output Mode</h3>
 <label for="led-banner-mode">Display Mode
-<select id="led-banner-mode" onchange="saveLedBannerSettings()">
+<select id="led-banner-mode">
 <option value="off">Off (Disabled)</option>
 <option value="adverts">Incoming Adverts Only</option>
 <option value="notifications" selected>Notifications Only (DMs & Channels)</option>
@@ -7790,12 +7790,12 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 </select>
 </label>
 <div style="display:flex;gap:14px;margin-top:8px;flex-wrap:wrap">
-<label><input type="checkbox" id="led-notify-dms" checked onchange="saveLedBannerSettings()"> Direct Messages (DMs)</label>
-<label><input type="checkbox" id="led-notify-channels" checked onchange="saveLedBannerSettings()"> Channel Messages</label>
+<label><input type="checkbox" id="led-notify-dms" checked> Direct Messages (DMs)</label>
+<label><input type="checkbox" id="led-notify-channels" checked> Channel Messages</label>
 </div>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
 <label for="led-banner-color">Text Color
-<select id="led-banner-color" onchange="saveLedBannerSettings()">
+<select id="led-banner-color">
 <option value="cyan">Cyan</option>
 <option value="green">Green</option>
 <option value="yellow">Yellow</option>
@@ -7805,7 +7805,7 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 </select>
 </label>
 <label for="led-banner-speed">Scroll Speed
-<select id="led-banner-speed" onchange="saveLedBannerSettings()">
+<select id="led-banner-speed">
 <option value="0.25">0.25x (Ultra Slow)</option>
 <option value="0.4">0.4x (Slow)</option>
 <option value="0.6" selected>0.6x (Smooth Read)</option>
@@ -9850,11 +9850,14 @@ async def led_banner_post_handler(request):
     if "address" in data and str(data["address"]).strip():
         led_banner_cfg["address"] = str(data["address"]).strip()
     _save_led_cfg()
+    with _led_lock:
+        _led_queue.clear()
     if data.get("test_text"):
         queue_led_banner(str(data["test_text"]), kind="custom")
-    elif data.get("turn_off_panel"):
-        addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
-        threading.Thread(target=lambda: subprocess.run([sys.executable, "/opt/coolledux-uploader/coolledux-upload.py", "--address", addr, "--brightness", "5", "--quiet"], timeout=20), daemon=True).start()
+    elif led_banner_cfg["mode"] == "off" or data.get("turn_off_panel"):
+        queue_led_banner(" ", kind="custom", color_override=led_banner_cfg["color"])
+    elif led_banner_cfg.get("last_sent"):
+        queue_led_banner(str(led_banner_cfg["last_sent"]), kind="custom", color_override=led_banner_cfg["color"])
     return web.json_response(led_banner_cfg)
 
 async def livemap_feed_handler(request):
