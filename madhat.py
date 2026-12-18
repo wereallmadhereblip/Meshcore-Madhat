@@ -9463,7 +9463,7 @@ async def trace_contact_handler(request):
 
 
 FNB58_MAC = os.environ.get("FNB58_MAC", "98:DA:10:02:CC:0A").strip()
-FNB58_BANK_WH = 74.0
+FNB58_BANK_WH = 58.0
 FNB58_STATE_FILE = Path(__file__).resolve().parent / "fnb58_energy.json"
 fnb58_state = {
     "connected": False, "voltage_v": None, "current_a": None, "power_w": None, "temp_c": None,
