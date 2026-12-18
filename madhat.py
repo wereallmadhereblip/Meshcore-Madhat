@@ -7723,7 +7723,7 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 </div>
 <div style="display:flex;align-items:center;gap:12px;margin-top:12px">
 <button type="button" style="width:auto;padding:0 16px" onclick="saveLedBannerSettings({manual_save:true})">Save Settings</button>
-<p id="led-banner-status" class="settings-description" style="margin:0">Connected to CoolLEDUX (01:00:00:EB:CB:78)</p>
+<p id="led-banner-status" class="status-message" role="status" aria-live="polite" style="margin:0">Connected to CoolLEDUX (01:00:00:EB:CB:78)</p>
 </div>
 </div>
 <div class="settings-item">
@@ -11198,6 +11198,10 @@ async function saveLedBannerSettings(extra = {}) {
     headers['X-CSRF-Token'] = csrfToken;
     payload.csrf = csrfToken;
   }
+  if (stEl) {
+    stEl.dataset.state = '';
+    stEl.textContent = extra.test_text ? 'Queuing message for CoolLEDUX...' : 'Saving LED Banner settings...';
+  }
   try {
     const r = await fetch('/api/led-banner', {
       method: 'POST',
@@ -11205,19 +11209,20 @@ async function saveLedBannerSettings(extra = {}) {
       headers,
       body: JSON.stringify(payload)
     });
-    if (r.ok) {
-      const d = await r.json();
-      if (stEl) {
-        stEl.textContent = extra.test_text
-          ? 'Queued "' + extra.test_text + '" for CoolLEDUX sign...'
-          : 'Saved LED Banner settings at ' + new Date().toLocaleTimeString();
-      }
-      if (extra.test_text) setTimeout(loadLedBannerSettings, 4500);
-    } else if (stEl) {
-      stEl.textContent = 'Save failed (HTTP ' + r.status + ') — refresh page and log in again.';
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('Save failed (HTTP ' + r.status + ')'));
+    if (stEl) {
+      stEl.textContent = extra.test_text
+        ? 'Queued "' + extra.test_text + '" for CoolLEDUX sign.'
+        : 'Saved to led_banner.json.';
+      stEl.dataset.state = 'success';
     }
+    if (extra.test_text) setTimeout(loadLedBannerSettings, 4500);
   } catch (err) {
-    if (stEl) stEl.textContent = 'Network error saving LED Banner settings.';
+    if (stEl) {
+      stEl.textContent = err.message || 'Network error saving LED Banner settings.';
+      stEl.dataset.state = 'error';
+    }
   }
 }
 
