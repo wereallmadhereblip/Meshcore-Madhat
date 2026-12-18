@@ -9823,7 +9823,7 @@ def _render_and_upload_led(text: str, kind: str, color_name: str):
     font = ImageFont.truetype(font_path, 13) if os.path.exists(font_path) else ImageFont.load_default()
     tw = max(16, font.getbbox(text)[2])
     icon_w = 16
-    strip_w = W + icon_w + tw + 24
+    strip_w = W + icon_w + tw + W
     strip = Image.new("RGB", (strip_w, H), (0, 0, 0))
     d = ImageDraw.Draw(strip)
     x0 = W
