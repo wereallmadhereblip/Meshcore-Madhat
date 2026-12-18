@@ -7692,8 +7692,8 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 <select id="led-banner-mode" onchange="saveLedBannerSettings()">
 <option value="off">Off (Disabled)</option>
 <option value="adverts">Incoming Adverts Only</option>
-<option value="notifications">Notifications Only (DMs & Channels)</option>
-<option value="both" selected>Both (Incoming Adverts + Notifications)</option>
+<option value="notifications" selected>Notifications Only (DMs & Channels)</option>
+<option value="both">Both (Incoming Adverts + Notifications)</option>
 </select>
 </label>
 <div style="display:flex;gap:14px;margin-top:8px;flex-wrap:wrap">
@@ -9614,11 +9614,11 @@ async def fnb58_calibrate_handler(request):
 LED_BANNER_FILE = Path(__file__).resolve().parent / "led_banner.json"
 led_banner_cfg = {
     "address": os.environ.get("COOLLEDUX_MAC", "01:00:00:EB:CB:78").strip(),
-    "mode": "both",          # off | adverts | notifications | both
+    "mode": "notifications", # off | adverts | notifications | both
     "notify_dms": True,
     "notify_channels": True,
     "color": "cyan",         # cyan | green | yellow | magenta | red | white
-    "speed": 1.0,
+    "speed": 0.45,
     "last_sent": "",
     "last_status": "Ready",
 }
@@ -9694,11 +9694,11 @@ def _render_and_upload_led(text: str, kind: str, color_name: str):
         d.rectangle([x0+3, 8, x0+10, 9], fill=(56, 189, 248))
         d.rectangle([x0+1, 11, x0+12, 12], fill=(217, 70, 239))
     d.text((x0 + icon_w, 1), text, font=font, fill=rgb)
-    n_frames = 55
+    n_frames = 58
     max_x = strip_w - W
     frames = [strip.crop((int((i / (n_frames - 1)) * max_x), 0, int((i / (n_frames - 1)) * max_x) + W, H)) for i in range(n_frames)]
     gif_path = "/tmp/madhat_led_live.gif"
-    frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=35, loop=0)
+    frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=75, loop=0)
     addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
     spd = str(float(led_banner_cfg.get("speed") or 0.5))
     subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
