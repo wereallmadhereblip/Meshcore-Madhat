@@ -7622,7 +7622,10 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 </select>
 </label>
 </div>
-<p id="led-banner-status" class="settings-description" style="margin-top:8px">Connected to CoolLEDUX (01:00:00:EB:CB:78)</p>
+<div style="display:flex;align-items:center;gap:12px;margin-top:12px">
+<button type="button" style="width:auto;padding:0 16px" onclick="saveLedBannerSettings({manual_save:true})">Save Settings</button>
+<p id="led-banner-status" class="settings-description" style="margin:0">Connected to CoolLEDUX (01:00:00:EB:CB:78)</p>
+</div>
 </div>
 <div class="settings-item">
 <span class="header-label">CUSTOM MESSAGE & TEST</span>
