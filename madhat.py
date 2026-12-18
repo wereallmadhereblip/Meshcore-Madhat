@@ -5906,6 +5906,80 @@ body[data-theme="tron"] .chat-panel form input,body[data-theme="tron"] .chat-pan
   white-space: nowrap !important;
 }
 
+
+/* Clean 75%-zoom top header fit */
+header.app-header, .app-header {
+  gap: 8px !important;
+  padding: 6px 10px !important;
+  align-items: center !important;
+}
+#incoming-adverts-panel {
+  min-width: 190px !important;
+  max-width: 260px !important;
+  padding: 5px 10px !important;
+  flex: 0 1 250px !important;
+}
+#incoming-adverts-panel .incoming-adverts-list {
+  width: 100% !important;
+}
+.noise-floor {
+  min-width: 185px !important;
+  max-width: 220px !important;
+  padding: 4px 8px !important;
+}
+.header-meta {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  flex-wrap: nowrap !important;
+}
+.header-meta-item {
+  padding: 4px 8px !important;
+  min-width: 0 !important;
+  flex: 0 0 auto !important;
+}
+#banner-item-battery .battery-readings {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-wrap: nowrap !important;
+}
+#banner-item-battery .battery-reading {
+  display: inline-flex !important;
+  align-items: baseline !important;
+  gap: 4px !important;
+  white-space: nowrap !important;
+  max-width: none !important;
+  overflow: visible !important;
+}
+#banner-item-battery .header-metric,
+#fnb58_daily,
+#fnb58_total {
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  max-width: none !important;
+}
+#banner-item-weather {
+  max-width: 145px !important;
+  overflow: hidden !important;
+}
+#banner-item-time {
+  max-width: 135px !important;
+  overflow: hidden !important;
+}
+.tron-quick-tabs {
+  gap: 4px !important;
+  flex-shrink: 0 !important;
+}
+.tron-quick-tabs button, #console-toggle {
+  padding: 5px 8px !important;
+  font-size: 11px !important;
+  white-space: nowrap !important;
+}
+
 </style>
 <script>
 let gatewayTelemetry={};
@@ -7572,13 +7646,13 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 </script><link rel="icon" type="image/png" href="/dashboard-logo.png?v=2"></head><body data-theme="__INITIAL_THEME__"><script>(function(){try{var t=localStorage.getItem('meshcore-active-theme')||document.body.dataset.theme;if(t==='tron'||t==='tron2'){document.body.dataset.theme='tron';document.body.dataset.tronVariant=t==='tron2'?'tron2':'';}else if(t){document.body.dataset.theme=t;document.body.dataset.tronVariant='';}}catch(e){}})();</script>
 <header class="dashboard-header">
 <div class="brand-lockup"><img class="dashboard-logo" src="/dashboard-logo.png" alt="Dashboard logo"><div class="brand-copy"><span class="header-label">MESHCORE + OLLAMA</span><h1>DASHBOARD</h1></div></div>
-<section id="incoming-adverts-panel" class="incoming-adverts" aria-label="Incoming radio adverts"><div class="incoming-adverts-heading"><h3>Incoming Adverts</h3><span id="incoming-adverts-count" class="incoming-adverts-count">0</span></div><div id="incoming-adverts-list" class="incoming-adverts-list" aria-live="polite"><p class="incoming-advert-empty">Waiting for incoming adverts...</p></div></section>
+<section id="incoming-adverts-panel" class="incoming-adverts" aria-label="Incoming radio adverts"><span id="incoming-adverts-count" class="incoming-adverts-count" hidden>0</span><div id="incoming-adverts-list" class="incoming-adverts-list" aria-live="polite"><p class="incoming-advert-empty">Waiting for incoming adverts...</p></div></section>
 <section id="header-music" class="incoming-adverts" aria-label="Music stream" hidden><div class="incoming-adverts-heading"><h3>Psytrance</h3></div><button type="button" class="music-play-button" onclick="toggleMusic()">Play</button><input type="range" class="music-volume-slider" min="0" max="100" value="50" aria-label="Volume" oninput="setMusicVolume(this.value)"></section>
 <section class="noise-floor" aria-label="Noise floor"><div class="noise-floor-heading"><h3>Noise Floor</h3><span id="noise-floor-value" class="noise-floor-value">-- dBm</span></div><canvas id="noise-floor-canvas" class="noise-floor-canvas" role="img" aria-label="Real-time noise floor in dBm"></canvas><div class="cpu-temp" title="CPU temperature"><h3>CPU</h3><span id="cpu-temp-value" class="noise-floor-value">--°F</span></div></section>
 <nav class="top-nav" aria-label="Dashboard pages"><button type="button" class="nav-tab" data-view="nodes" aria-pressed="true" onclick="showView('nodes')">Nodes</button><button type="button" class="nav-tab" data-view="openwebrx" aria-pressed="false" onclick="showView('openwebrx')">OpenWebRX+</button><button type="button" class="nav-tab" data-view="livemap" aria-pressed="false" onclick="showView('livemap')">Live Map</button><button type="button" class="nav-tab" data-view="channels" aria-pressed="false" onclick="showView('channels')">Channels</button><button type="button" class="nav-tab" data-view="map" aria-pressed="false" onclick="showView('map')">Map <span class="nav-count" id="map-node-count" hidden>0</span></button><button type="button" class="nav-tab" data-view="analyzer" aria-pressed="false" onclick="showView('analyzer')">RX Log <span class="nav-count" id="analyzer-count" hidden>0</span></button><button type="button" class="nav-tab" data-view="settings" aria-pressed="false" onclick="showView('settings')">App Settings</button><button type="button" class="nav-tab" data-view="device-settings" aria-pressed="false" onclick="showView('device-settings')">Device Settings</button></nav>
 <div class="header-meta">
 <div id="banner-item-link" class="header-meta-item"><span id="status" class="header-status disconnected">DISCONNECTED</span></div>
-<div id="banner-item-battery" class="header-meta-item"><div class="battery-readings"><span class="battery-reading"><span class="header-label">RADIO</span><span id="gateway_battery" class="header-metric">Unavailable</span></span><span class="battery-reading" style="cursor:pointer" onclick="calibrateFnb58Bank()" title="20,000 mAh bank (click to set % after recharge)"><span class="header-label">SYSTEM</span><span id="system_battery" class="header-metric">33%</span></span><span class="battery-reading" title="Resets automatically every 24h at midnight"><span class="header-label">DAILY (24H)</span><span id="fnb58_daily" class="header-metric">0.00 Wh</span></span><span class="battery-reading" title="Total cumulative energy since tracking started"><span class="header-label">TOTAL</span><span id="fnb58_total" class="header-metric">0.00 Wh</span></span></div></div>
+<div id="banner-item-battery" class="header-meta-item"><div class="battery-readings"><span class="battery-reading"><span class="header-label">RADIO</span><span id="gateway_battery" class="header-metric">100%</span></span><span class="battery-reading" style="cursor:pointer" onclick="calibrateFnb58Bank()" title="20,000 mAh bank (click to set % after recharge)"><span class="header-label">SYSTEM</span><span id="system_battery" class="header-metric">33%</span></span><span class="battery-reading" title="Resets automatically every 24h at midnight"><span class="header-label">DAILY (24H)</span><span id="fnb58_daily" class="header-metric">0.00 Wh</span></span><span class="battery-reading" title="Total cumulative energy since tracking started"><span class="header-label">TOTAL</span><span id="fnb58_total" class="header-metric">0.00 Wh</span></span></div></div>
 <div id="banner-item-weather" class="header-meta-item weather-widget" aria-live="polite"><span id="weather-location" class="header-label weather-place">Location not set</span><div class="weather-current"><span id="weather-icon" class="weather-icon" role="img" aria-label="Weather condition unavailable" title="Weather condition unavailable"></span><strong id="weather-temperature">--°F</strong><span id="weather-condition">Set location</span><span id="weather-extra" class="weather-extra"></span></div></div>
 <div id="banner-item-time" class="header-meta-item"><span id="current-datetime" class="header-metric">--</span></div>
 </div>
