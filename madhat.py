@@ -1015,7 +1015,11 @@ def add_chat_message(target_type, target, direction, text, info=None):
     if direction == "incoming":
         app_state["incoming_message_count"] += 1
         _is_ch = str(key).startswith("channel:")
-        _snd = str(message.get("sender_name") or target_id)
+        _raw_snd = str(message.get("sender_name") or "").strip()
+        if not _raw_snd and not _is_ch:
+            _c_entry = next((v for k, v in (app_state.get("contacts") or {}).items() if str(k).lower().startswith(str(target_id).lower()[:12])), None)
+            _raw_snd = display_name(target_id, _c_entry) if _c_entry else str(target_id)[:12]
+        _snd = _raw_snd or str(target_id)
         _txt = str(message.get("text") or "")
         queue_led_banner(f"{_snd}: {_txt}", kind=("channel" if _is_ch else "dm"))
         sender_name = ""
@@ -6497,8 +6501,11 @@ async function loadLedBannerSettings() {
       }
       spdEl.value = best;
     }
-    if (stEl && d.last_status) {
-      stEl.textContent = d.last_status + (d.last_sent ? ' · Last: "' + d.last_sent + '"' : '');
+    if (stEl && d.last_status && d.last_status.startsWith('Upload err')) {
+      stEl.textContent = d.last_status;
+      stEl.dataset.state = 'error';
+    } else if (stEl && !stEl.dataset.state) {
+      stEl.textContent = '';
     }
   } catch (e) {}
 }
@@ -7816,7 +7823,7 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 </div>
 <div style="display:flex;align-items:center;gap:12px;margin-top:12px">
 <button type="button" style="width:auto;padding:0 16px" onclick="saveLedBannerSettings({manual_save:true})">Save Settings</button>
-<p id="led-banner-status" class="status-message" role="status" aria-live="polite" style="margin:0">Connected to CoolLEDUX (01:00:00:EB:CB:78)</p>
+<p id="led-banner-status" class="status-message" role="status" aria-live="polite" style="margin:0"></p>
 </div>
 </div>
 <div class="settings-item">
@@ -9734,7 +9741,7 @@ led_banner_cfg = {
     "color": "cyan",         # cyan | green | yellow | magenta | red | white
     "speed": 0.45,
     "last_sent": "",
-    "last_status": "Ready",
+    "last_status": "",
 }
 _led_queue: list[tuple[str, str, str]] = []
 _led_lock = threading.Lock()
@@ -9830,12 +9837,12 @@ def _render_and_upload_led(text: str, kind: str, color_name: str):
         d.rectangle([x0+3, 8, x0+10, 9], fill=(56, 189, 248))
         d.rectangle([x0+1, 11, x0+12, 12], fill=(217, 70, 239))
     d.text((x0 + icon_w, 1), text, font=font, fill=rgb)
-    n_frames = 58
+    n_frames = 52
     max_x = strip_w - W
     frames = [strip.crop((int((i / (n_frames - 1)) * max_x), 0, int((i / (n_frames - 1)) * max_x) + W, H)) for i in range(n_frames)]
     blk_end = Image.new("RGB", (W, H), (0, 0, 0))
-    frames.extend([blk_end, blk_end.copy()])
-    durations = [110] * n_frames + [60000, 60000]
+    frames.extend([blk_end.copy() for _ in range(8)])
+    durations = [115] * n_frames + [60000] * 8
     gif_path = "/tmp/madhat_led_live.gif"
     frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=durations, loop=0)
     addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
