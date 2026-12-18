@@ -9643,6 +9643,8 @@ def _save_led_cfg():
         pass
 
 _load_led_cfg()
+if not LED_BANNER_FILE.exists():
+    _save_led_cfg()
 
 def queue_led_banner(text: str, kind: str = "custom", color_override: str | None = None):
     clean = " ".join(str(text or "").split()).strip()
@@ -9666,7 +9668,7 @@ def queue_led_banner(text: str, kind: str = "custom", color_override: str | None
 
 def _render_and_upload_led(text: str, kind: str, color_name: str):
     from PIL import Image, ImageDraw, ImageFont
-    W, H = 128, 16
+    W, H = 96, 16
     palette = {
         "cyan": (56, 189, 248),
         "green": (74, 222, 128),
@@ -9680,7 +9682,7 @@ def _render_and_upload_led(text: str, kind: str, color_name: str):
     font = ImageFont.truetype(font_path, 13) if os.path.exists(font_path) else ImageFont.load_default()
     tw = max(16, font.getbbox(text)[2])
     icon_w = 16
-    strip_w = W + icon_w + tw + 12 + W
+    strip_w = W + icon_w + tw + 24
     strip = Image.new("RGB", (strip_w, H), (0, 0, 0))
     d = ImageDraw.Draw(strip)
     x0 = W
@@ -9694,11 +9696,11 @@ def _render_and_upload_led(text: str, kind: str, color_name: str):
         d.rectangle([x0+3, 8, x0+10, 9], fill=(56, 189, 248))
         d.rectangle([x0+1, 11, x0+12, 12], fill=(217, 70, 239))
     d.text((x0 + icon_w, 1), text, font=font, fill=rgb)
-    n_frames = 58
+    n_frames = 60
     max_x = strip_w - W
     frames = [strip.crop((int((i / (n_frames - 1)) * max_x), 0, int((i / (n_frames - 1)) * max_x) + W, H)) for i in range(n_frames)]
     gif_path = "/tmp/madhat_led_live.gif"
-    frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=75, loop=0)
+    frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=110, loop=0)
     addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
     spd = str(float(led_banner_cfg.get("speed") or 0.5))
     subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
