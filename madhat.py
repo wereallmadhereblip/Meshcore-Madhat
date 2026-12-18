@@ -4352,7 +4352,7 @@ async def handle_advertisement(event):
         if str(incoming_advert_events[_idx].get("public_key", "")).lower() == public_key:
             del incoming_advert_events[_idx]
     incoming_advert_events.append(rec)
-    queue_led_banner(f"ADVERT: {rec.get('name') or public_key[:8]} ({rec.get('hops', '?')} hops)", kind="advert")
+    queue_led_banner(f"{rec.get('name') or public_key[:8]} ({rec.get('hops', '?')} hops)", kind="advert")
     if public_key in (app_config.get("room_passwords") or {}):
         asyncio.create_task(auto_relogin_saved_rooms(public_key))
 
@@ -9877,9 +9877,12 @@ async def led_banner_post_handler(request):
         queue_led_banner("__BLANK__", kind="blank")
     else:
         last_msg = str(led_banner_cfg.get("last_sent") or "").strip()
-        if not last_msg or last_msg.startswith("ADVERT:"):
-            last_msg = f"MODE: {led_banner_cfg['mode'].upper()}"
-        queue_led_banner(last_msg, kind="custom", color_override=led_banner_cfg["color"])
+        if last_msg.startswith("ADVERT:"):
+            last_msg = last_msg[7:].strip()
+        if last_msg and not last_msg.startswith("MODE:"):
+            queue_led_banner(last_msg, kind="custom", color_override=led_banner_cfg["color"])
+        else:
+            queue_led_banner("__BLANK__", kind="blank")
     return web.json_response(led_banner_cfg)
 
 async def livemap_feed_handler(request):
