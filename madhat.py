@@ -9847,11 +9847,11 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     max_x = max(1, strip_w - W)
     frames = [strip.crop((int(round((i / (n_frames - 1)) * max_x)), 0, int(round((i / (n_frames - 1)) * max_x)) + W, H)) for i in range(n_frames)]
     if loop_forever:
-        durations = [28] * n_frames
+        durations = [65] * n_frames
     else:
         blk_end = Image.new("RGB", (W, H), (0, 0, 0))
         frames.extend([blk_end.copy() for _ in range(3)])
-        durations = [28] * n_frames + [60000] * 3
+        durations = [65] * n_frames + [60000] * 3
     gif_path = "/tmp/madhat_led_live.gif"
     frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=durations, loop=0)
     addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
