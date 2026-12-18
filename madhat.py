@@ -9740,7 +9740,13 @@ if not LED_BANNER_FILE.exists():
     _save_led_cfg()
 
 def queue_led_banner(text: str, kind: str = "custom", color_override: str | None = None):
-    clean = " ".join(str(text or "").split()).strip()
+    raw = str(text or "")
+    if raw == "__BLANK__":
+        with _led_lock:
+            _led_queue.clear()
+            _led_queue.append(("__BLANK__", "blank", "cyan"))
+        return
+    clean = " ".join(raw.split()).strip()
     if not clean:
         return
     mode = str(led_banner_cfg.get("mode") or "off").lower()
@@ -9753,7 +9759,7 @@ def queue_led_banner(text: str, kind: str = "custom", color_override: str | None
             return
         if kind == "channel" and (mode not in ("notifications", "both") or not led_banner_cfg.get("notify_channels", True)):
             return
-    color = color_override or ("green" if kind == "advert" else ("yellow" if kind == "dm" else str(led_banner_cfg.get("color") or "cyan")))
+    color = color_override or str(led_banner_cfg.get("color") or "cyan")
     with _led_lock:
         if len(_led_queue) >= 6:
             _led_queue.pop(0)
@@ -9762,6 +9768,19 @@ def queue_led_banner(text: str, kind: str = "custom", color_override: str | None
 def _render_and_upload_led(text: str, kind: str, color_name: str):
     from PIL import Image, ImageDraw, ImageFont
     W, H = 96, 16
+    if text == "__BLANK__" or kind == "blank":
+        gif_path = "/tmp/madhat_led_live.gif"
+        blk = Image.new("RGB", (W, H), (0, 0, 0))
+        blk.save(gif_path, save_all=True, append_images=[blk.copy()], duration=500, loop=0)
+        addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
+        subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
+        subprocess.run(["bluetoothctl", "--timeout", "3", "scan", "on"], capture_output=True, timeout=6)
+        res = subprocess.run(
+            [sys.executable, "/opt/coolledux-uploader/coolledux-upload.py", gif_path, "--address", addr, "--width", str(W), "--height", str(H), "--max-frames", "2", "--speed", "1.0", "--quiet", "--force"],
+            capture_output=True, text=True, timeout=35
+        )
+        led_banner_cfg["last_status"] = "Display cleared (Off)" if res.returncode == 0 else f"Clear err: {(res.stderr or res.stdout or '').strip()[:60]}"
+        return
     palette = {
         "cyan": (56, 189, 248),
         "green": (74, 222, 128),
@@ -9853,11 +9872,14 @@ async def led_banner_post_handler(request):
     with _led_lock:
         _led_queue.clear()
     if data.get("test_text"):
-        queue_led_banner(str(data["test_text"]), kind="custom")
+        queue_led_banner(str(data["test_text"]), kind="custom", color_override=led_banner_cfg["color"])
     elif led_banner_cfg["mode"] == "off" or data.get("turn_off_panel"):
-        queue_led_banner(" ", kind="custom", color_override=led_banner_cfg["color"])
-    elif led_banner_cfg.get("last_sent"):
-        queue_led_banner(str(led_banner_cfg["last_sent"]), kind="custom", color_override=led_banner_cfg["color"])
+        queue_led_banner("__BLANK__", kind="blank")
+    else:
+        last_msg = str(led_banner_cfg.get("last_sent") or "").strip()
+        if not last_msg or last_msg.startswith("ADVERT:"):
+            last_msg = f"MODE: {led_banner_cfg['mode'].upper()}"
+        queue_led_banner(last_msg, kind="custom", color_override=led_banner_cfg["color"])
     return web.json_response(led_banner_cfg)
 
 async def livemap_feed_handler(request):
