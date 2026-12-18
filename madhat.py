@@ -9694,11 +9694,11 @@ def _render_and_upload_led(text: str, kind: str, color_name: str):
         d.rectangle([x0+3, 8, x0+10, 9], fill=(56, 189, 248))
         d.rectangle([x0+1, 11, x0+12, 12], fill=(217, 70, 239))
     d.text((x0 + icon_w, 1), text, font=font, fill=rgb)
-    n_frames = 55
+    n_frames = 120
     max_x = strip_w - W
     frames = [strip.crop((int((i / (n_frames - 1)) * max_x), 0, int((i / (n_frames - 1)) * max_x) + W, H)) for i in range(n_frames)]
     gif_path = "/tmp/madhat_led_live.gif"
-    frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=120, loop=0)
+    frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=45, loop=0)
     addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
     spd = str(float(led_banner_cfg.get("speed") or 0.5))
     subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
