@@ -9881,8 +9881,6 @@ async def led_banner_post_handler(request):
             last_msg = last_msg[7:].strip()
         if last_msg and not last_msg.startswith("MODE:"):
             queue_led_banner(last_msg, kind="custom", color_override=led_banner_cfg["color"])
-        else:
-            queue_led_banner("__BLANK__", kind="blank")
     return web.json_response(led_banner_cfg)
 
 async def livemap_feed_handler(request):
