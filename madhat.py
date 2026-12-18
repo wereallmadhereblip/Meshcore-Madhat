@@ -9694,11 +9694,11 @@ def _render_and_upload_led(text: str, kind: str, color_name: str):
         d.rectangle([x0+3, 8, x0+10, 9], fill=(56, 189, 248))
         d.rectangle([x0+1, 11, x0+12, 12], fill=(217, 70, 239))
     d.text((x0 + icon_w, 1), text, font=font, fill=rgb)
-    n_frames = 120
+    n_frames = 55
     max_x = strip_w - W
     frames = [strip.crop((int((i / (n_frames - 1)) * max_x), 0, int((i / (n_frames - 1)) * max_x) + W, H)) for i in range(n_frames)]
     gif_path = "/tmp/madhat_led_live.gif"
-    frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=45, loop=0)
+    frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=35, loop=0)
     addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
     spd = str(float(led_banner_cfg.get("speed") or 0.5))
     subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
@@ -11145,6 +11145,94 @@ $("back").onclick=()=>{$("reset").hidden=true;$("login").hidden=false};
 $("reset").onsubmit=async e=>{e.preventDefault();const r=await post("/api/reset",{code:$("code").value,password:$("npw").value});if(r.ok)location="/";else $("msg2").textContent=r.d.error||"Reset failed"};
 
 document.addEventListener('click',e=>{document.querySelectorAll('details[open]').forEach(d=>{if(!d.contains(e.target)||e.target.closest('button,a,[role="menuitem"]'))d.open=false;});});
+
+async function loadLedBannerSettings() {
+  try {
+    const r = await fetch('/api/led-banner', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const d = await r.json();
+    const modeEl = document.getElementById('led-banner-mode');
+    const dmEl = document.getElementById('led-notify-dms');
+    const chEl = document.getElementById('led-notify-channels');
+    const colEl = document.getElementById('led-banner-color');
+    const spdEl = document.getElementById('led-banner-speed');
+    const stEl = document.getElementById('led-banner-status');
+    if (modeEl && d.mode) modeEl.value = d.mode;
+    if (dmEl && typeof d.notify_dms === 'boolean') dmEl.checked = d.notify_dms;
+    if (chEl && typeof d.notify_channels === 'boolean') chEl.checked = d.notify_channels;
+    if (colEl && d.color) colEl.value = d.color;
+    if (spdEl && d.speed !== undefined) {
+      const target = String(d.speed);
+      let best = spdEl.options[0]?.value || '0.6';
+      let diff = 999;
+      for (const opt of spdEl.options) {
+        const curDiff = Math.abs(parseFloat(opt.value) - parseFloat(target));
+        if (curDiff < diff) { diff = curDiff; best = opt.value; }
+      }
+      spdEl.value = best;
+    }
+    if (stEl && d.last_status) {
+      stEl.textContent = d.last_status + (d.last_sent ? ' · Last: "' + d.last_sent + '"' : '');
+    }
+  } catch (e) {}
+}
+
+async function saveLedBannerSettings(extra = {}) {
+  const modeEl = document.getElementById('led-banner-mode');
+  const dmEl = document.getElementById('led-notify-dms');
+  const chEl = document.getElementById('led-notify-channels');
+  const colEl = document.getElementById('led-banner-color');
+  const spdEl = document.getElementById('led-banner-speed');
+  const stEl = document.getElementById('led-banner-status');
+  const payload = Object.assign({
+    mode: modeEl ? modeEl.value : 'both',
+    notify_dms: dmEl ? dmEl.checked : true,
+    notify_channels: chEl ? chEl.checked : true,
+    color: colEl ? colEl.value : 'cyan',
+    speed: spdEl ? parseFloat(spdEl.value || '0.6') : 0.6
+  }, extra);
+  const headers = { 'Content-Type': 'application/json' };
+  const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+  const csrfToken = (typeof window.csrfToken === 'string' && window.csrfToken) || (csrfMeta && csrfMeta.content) || '';
+  if (csrfToken) {
+    headers['X-CSRF-Token'] = csrfToken;
+    payload.csrf = csrfToken;
+  }
+  try {
+    const r = await fetch('/api/led-banner', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers,
+      body: JSON.stringify(payload)
+    });
+    if (r.ok) {
+      const d = await r.json();
+      if (stEl) {
+        stEl.textContent = extra.test_text
+          ? 'Queued "' + extra.test_text + '" for CoolLEDUX sign...'
+          : 'Saved LED Banner settings at ' + new Date().toLocaleTimeString();
+      }
+      if (extra.test_text) setTimeout(loadLedBannerSettings, 4500);
+    } else if (stEl) {
+      stEl.textContent = 'Save failed (HTTP ' + r.status + ') — refresh page and log in again.';
+    }
+  } catch (err) {
+    if (stEl) stEl.textContent = 'Network error saving LED Banner settings.';
+  }
+}
+
+function sendCustomLedBanner() {
+  const inp = document.getElementById('led-banner-custom');
+  const text = inp ? inp.value.trim() : '';
+  if (!text) return;
+  saveLedBannerSettings({ test_text: text });
+  if (inp) inp.value = '';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadLedBannerSettings();
+});
+
 </script></body></html>"""
 
 
