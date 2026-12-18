@@ -6562,9 +6562,16 @@ async function saveLedBannerSettings(extra = {}) {
 function sendCustomLedBanner() {
   const inp = document.getElementById('led-banner-custom');
   const loopEl = document.getElementById('led-custom-loop');
+  const spdEl = document.getElementById('led-banner-speed');
+  const colEl = document.getElementById('led-banner-color');
   const text = inp ? inp.value.trim() : '';
   if (!text) return;
-  saveLedBannerSettings({ test_text: text, loop_custom: !!(loopEl && loopEl.checked) });
+  saveLedBannerSettings({
+    test_text: text,
+    loop_custom: !!(loopEl && loopEl.checked),
+    speed: spdEl ? parseFloat(spdEl.value || '0.6') : 0.6,
+    color: colEl ? colEl.value : 'cyan'
+  });
   if (inp) inp.value = '';
 }
 
@@ -9828,7 +9835,7 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     tw = max(16, font.getbbox(text)[2])
     icon_w = 16
     lead_in = 24
-    strip_w = lead_in + icon_w + tw + 12
+    strip_w = max(W + 85, lead_in + icon_w + tw + 48)
     strip = Image.new("RGB", (strip_w, H), (0, 0, 0))
     d = ImageDraw.Draw(strip)
     d.fontmode = "1"
@@ -9847,11 +9854,11 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     max_x = max(1, strip_w - W)
     frames = [strip.crop((int(round((i / (n_frames - 1)) * max_x)), 0, int(round((i / (n_frames - 1)) * max_x)) + W, H)) for i in range(n_frames)]
     if loop_forever:
-        durations = [65] * n_frames
+        durations = [80] * n_frames
     else:
         blk_end = Image.new("RGB", (W, H), (0, 0, 0))
         frames.extend([blk_end.copy() for _ in range(3)])
-        durations = [65] * n_frames + [60000] * 3
+        durations = [80] * n_frames + [60000] * 3
     gif_path = "/tmp/madhat_led_live.gif"
     frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=durations, loop=0)
     addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
