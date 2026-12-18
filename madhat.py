@@ -6561,9 +6561,10 @@ async function saveLedBannerSettings(extra = {}) {
 
 function sendCustomLedBanner() {
   const inp = document.getElementById('led-banner-custom');
+  const loopEl = document.getElementById('led-custom-loop');
   const text = inp ? inp.value.trim() : '';
   if (!text) return;
-  saveLedBannerSettings({ test_text: text });
+  saveLedBannerSettings({ test_text: text, loop_custom: !!(loopEl && loopEl.checked) });
   if (inp) inp.value = '';
 }
 
@@ -7832,6 +7833,9 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 <div style="display:flex;gap:8px;margin-top:6px">
 <input id="led-banner-custom" placeholder="Type text to scroll on LED sign..." maxlength="100" style="flex:1">
 <button type="button" style="width:auto;padding:0 14px" onclick="sendCustomLedBanner()">Send</button>
+</div>
+<div style="margin-top:8px">
+<label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" id="led-custom-loop"> Loop message continuously</label>
 </div>
 <p class="settings-description" style="margin-top:8px">Custom messages automatically include a pixel-art MadHat icon and sweep smoothly across all 96 LEDs.</p>
 </div>
@@ -9768,7 +9772,7 @@ _save_led_cfg()
 if not LED_BANNER_FILE.exists():
     _save_led_cfg()
 
-def queue_led_banner(text: str, kind: str = "custom", color_override: str | None = None):
+def queue_led_banner(text: str, kind: str = "custom", color_override: str | None = None, loop_forever: bool = False):
     raw = str(text or "")
     if raw == "__BLANK__":
         with _led_lock:
@@ -9792,9 +9796,9 @@ def queue_led_banner(text: str, kind: str = "custom", color_override: str | None
     with _led_lock:
         if len(_led_queue) >= 6:
             _led_queue.pop(0)
-        _led_queue.append((clean[:120], kind, color))
+        _led_queue.append((clean[:120], kind, color, bool(loop_forever)))
 
-def _render_and_upload_led(text: str, kind: str, color_name: str):
+def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: bool = False):
     from PIL import Image, ImageDraw, ImageFont
     W, H = 96, 16
     if text == "__BLANK__" or kind == "blank":
@@ -9837,12 +9841,15 @@ def _render_and_upload_led(text: str, kind: str, color_name: str):
         d.rectangle([x0+3, 8, x0+10, 9], fill=(56, 189, 248))
         d.rectangle([x0+1, 11, x0+12, 12], fill=(217, 70, 239))
     d.text((x0 + icon_w, 1), text, font=font, fill=rgb)
-    n_frames = 52
+    n_frames = 58 if loop_forever else 52
     max_x = strip_w - W
     frames = [strip.crop((int((i / (n_frames - 1)) * max_x), 0, int((i / (n_frames - 1)) * max_x) + W, H)) for i in range(n_frames)]
-    blk_end = Image.new("RGB", (W, H), (0, 0, 0))
-    frames.extend([blk_end.copy() for _ in range(8)])
-    durations = [115] * n_frames + [60000] * 8
+    if loop_forever:
+        durations = [115] * n_frames
+    else:
+        blk_end = Image.new("RGB", (W, H), (0, 0, 0))
+        frames.extend([blk_end.copy() for _ in range(8)])
+        durations = [115] * n_frames + [60000] * 8
     gif_path = "/tmp/madhat_led_live.gif"
     frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=durations, loop=0)
     addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
@@ -9856,7 +9863,7 @@ def _render_and_upload_led(text: str, kind: str, color_name: str):
             "--address", addr,
             "--width", str(W),
             "--height", str(H),
-            "--max-frames", str(n_frames),
+            "--max-frames", str(len(frames)),
             "--speed", spd,
             "--quiet", "--force"
         ],
@@ -9904,7 +9911,7 @@ async def led_banner_post_handler(request):
     with _led_lock:
         _led_queue.clear()
     if data.get("test_text"):
-        queue_led_banner(str(data["test_text"]), kind="custom", color_override=led_banner_cfg["color"])
+        queue_led_banner(str(data["test_text"]), kind="custom", color_override=led_banner_cfg["color"], loop_forever=bool(data.get("loop_custom")))
     elif led_banner_cfg["mode"] == "off" or data.get("turn_off_panel"):
         queue_led_banner("__BLANK__", kind="blank")
     else:
