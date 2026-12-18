@@ -9701,6 +9701,8 @@ def _render_and_upload_led(text: str, kind: str, color_name: str):
     frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=120, loop=0)
     addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
     spd = str(float(led_banner_cfg.get("speed") or 0.5))
+    subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
+    subprocess.run(["bluetoothctl", "--timeout", "3", "scan", "on"], capture_output=True, timeout=6)
     res = subprocess.run(
         [
             sys.executable, "/opt/coolledux-uploader/coolledux-upload.py",
