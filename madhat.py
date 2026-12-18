@@ -6471,6 +6471,99 @@ async function loadLocalWeather(){let temperature=document.getElementById('weath
 async function loadAppConfig(){try{let response=await fetch('/api/config'),data=await response.json();if(!response.ok)throw new Error(data.error||'Settings could not be loaded');appConfig=data;syncConfigControls();if(new URLSearchParams(window.location.search).get('preview')==='tron')applyTheme('tron',false);loadLocalWeather();maybeCheckForUpdates()}catch(error){let statusMessage=document.getElementById('preferences-status');statusMessage.dataset.state='error';statusMessage.textContent=error.message}}
 async function saveAppConfig(config,statusId='preferences-status'){let statusMessage=document.getElementById(statusId);statusMessage.dataset.state='';statusMessage.textContent='Saving config.json...';try{let response=await fetch('/api/config',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(config)}),data=await response.json();if(!response.ok)throw new Error(data.error||'Settings could not be saved');appConfig=data;syncConfigControls();if(statusId==='config-status'){document.getElementById('config-json-editor').value=JSON.stringify(appConfig,null,2);configEditorLoaded=true}statusMessage.textContent='Saved to config.json.';statusMessage.dataset.state='success'}catch(error){statusMessage.textContent=error.message;statusMessage.dataset.state='error'}}
 async function savePreference(key,value){await saveAppConfig({...appConfig,[key]:value})}
+
+async function loadLedBannerSettings() {
+  try {
+    const r = await fetch('/api/led-banner', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const d = await r.json();
+    const modeEl = document.getElementById('led-banner-mode');
+    const dmEl = document.getElementById('led-notify-dms');
+    const chEl = document.getElementById('led-notify-channels');
+    const colEl = document.getElementById('led-banner-color');
+    const spdEl = document.getElementById('led-banner-speed');
+    const stEl = document.getElementById('led-banner-status');
+    if (modeEl && d.mode) modeEl.value = d.mode;
+    if (dmEl && typeof d.notify_dms === 'boolean') dmEl.checked = d.notify_dms;
+    if (chEl && typeof d.notify_channels === 'boolean') chEl.checked = d.notify_channels;
+    if (colEl && d.color) colEl.value = d.color;
+    if (spdEl && d.speed !== undefined) {
+      const target = String(d.speed);
+      let best = spdEl.options[0]?.value || '0.6';
+      let diff = 999;
+      for (const opt of spdEl.options) {
+        const curDiff = Math.abs(parseFloat(opt.value) - parseFloat(target));
+        if (curDiff < diff) { diff = curDiff; best = opt.value; }
+      }
+      spdEl.value = best;
+    }
+    if (stEl && d.last_status) {
+      stEl.textContent = d.last_status + (d.last_sent ? ' · Last: "' + d.last_sent + '"' : '');
+    }
+  } catch (e) {}
+}
+
+async function saveLedBannerSettings(extra = {}) {
+  const modeEl = document.getElementById('led-banner-mode');
+  const dmEl = document.getElementById('led-notify-dms');
+  const chEl = document.getElementById('led-notify-channels');
+  const colEl = document.getElementById('led-banner-color');
+  const spdEl = document.getElementById('led-banner-speed');
+  const stEl = document.getElementById('led-banner-status');
+  const payload = Object.assign({
+    mode: modeEl ? modeEl.value : 'both',
+    notify_dms: dmEl ? dmEl.checked : true,
+    notify_channels: chEl ? chEl.checked : true,
+    color: colEl ? colEl.value : 'cyan',
+    speed: spdEl ? parseFloat(spdEl.value || '0.6') : 0.6
+  }, extra);
+  const headers = { 'Content-Type': 'application/json' };
+  const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+  const csrfToken = (typeof window.csrfToken === 'string' && window.csrfToken) || (csrfMeta && csrfMeta.content) || '';
+  if (csrfToken) {
+    headers['X-CSRF-Token'] = csrfToken;
+    payload.csrf = csrfToken;
+  }
+  if (stEl) {
+    stEl.dataset.state = '';
+    stEl.textContent = extra.test_text ? 'Queuing message for CoolLEDUX...' : 'Saving LED Banner settings...';
+  }
+  try {
+    const r = await fetch('/api/led-banner', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers,
+      body: JSON.stringify(payload)
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('Save failed (HTTP ' + r.status + ')'));
+    if (stEl) {
+      stEl.textContent = extra.test_text
+        ? 'Queued "' + extra.test_text + '" for CoolLEDUX sign.'
+        : 'Saved to led_banner.json.';
+      stEl.dataset.state = 'success';
+    }
+    if (extra.test_text) setTimeout(loadLedBannerSettings, 4500);
+  } catch (err) {
+    if (stEl) {
+      stEl.textContent = err.message || 'Network error saving LED Banner settings.';
+      stEl.dataset.state = 'error';
+    }
+  }
+}
+
+function sendCustomLedBanner() {
+  const inp = document.getElementById('led-banner-custom');
+  const text = inp ? inp.value.trim() : '';
+  if (!text) return;
+  saveLedBannerSettings({ test_text: text });
+  if (inp) inp.value = '';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadLedBannerSettings();
+});
+
 function botTerminalLine(cls,text){let out=document.getElementById('bot-terminal-output'),line=document.createElement('div');line.className=cls;line.textContent=text;out.appendChild(line);out.scrollTop=out.scrollHeight;return line}
 async function typewriterEffect(element,text,speed=30){let index=0;element.textContent='';return new Promise(resolve=>{let interval=setInterval(()=>{if(index<text.length){element.textContent+=text[index];element.parentElement.scrollTop=element.parentElement.scrollHeight;index++}else{clearInterval(interval);resolve()}},speed)})}
 async function sendBotTerminal(event){event.preventDefault();let input=document.getElementById('bot-terminal-text'),send=document.getElementById('bot-terminal-send'),message=input.value.trim();if(!message)return;input.value='';botTerminalLine('you','> '+message);send.disabled=true;let pending=botTerminalLine('sys','thinking...');try{let response=await fetch('/api/bot-console',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message})}),data=await response.json();pending.remove();if(!response.ok)throw new Error(data.error||'Request failed');let botLine=botTerminalLine('bot','');await typewriterEffect(botLine,data.reply||'(no reply)',30)}catch(error){pending.remove();botTerminalLine('err','Error: '+error.message)}finally{send.disabled=false;input.focus()}}
@@ -11147,98 +11240,6 @@ $("back").onclick=()=>{$("reset").hidden=true;$("login").hidden=false};
 $("reset").onsubmit=async e=>{e.preventDefault();const r=await post("/api/reset",{code:$("code").value,password:$("npw").value});if(r.ok)location="/";else $("msg2").textContent=r.d.error||"Reset failed"};
 
 document.addEventListener('click',e=>{document.querySelectorAll('details[open]').forEach(d=>{if(!d.contains(e.target)||e.target.closest('button,a,[role="menuitem"]'))d.open=false;});});
-
-async function loadLedBannerSettings() {
-  try {
-    const r = await fetch('/api/led-banner', { credentials: 'same-origin' });
-    if (!r.ok) return;
-    const d = await r.json();
-    const modeEl = document.getElementById('led-banner-mode');
-    const dmEl = document.getElementById('led-notify-dms');
-    const chEl = document.getElementById('led-notify-channels');
-    const colEl = document.getElementById('led-banner-color');
-    const spdEl = document.getElementById('led-banner-speed');
-    const stEl = document.getElementById('led-banner-status');
-    if (modeEl && d.mode) modeEl.value = d.mode;
-    if (dmEl && typeof d.notify_dms === 'boolean') dmEl.checked = d.notify_dms;
-    if (chEl && typeof d.notify_channels === 'boolean') chEl.checked = d.notify_channels;
-    if (colEl && d.color) colEl.value = d.color;
-    if (spdEl && d.speed !== undefined) {
-      const target = String(d.speed);
-      let best = spdEl.options[0]?.value || '0.6';
-      let diff = 999;
-      for (const opt of spdEl.options) {
-        const curDiff = Math.abs(parseFloat(opt.value) - parseFloat(target));
-        if (curDiff < diff) { diff = curDiff; best = opt.value; }
-      }
-      spdEl.value = best;
-    }
-    if (stEl && d.last_status) {
-      stEl.textContent = d.last_status + (d.last_sent ? ' · Last: "' + d.last_sent + '"' : '');
-    }
-  } catch (e) {}
-}
-
-async function saveLedBannerSettings(extra = {}) {
-  const modeEl = document.getElementById('led-banner-mode');
-  const dmEl = document.getElementById('led-notify-dms');
-  const chEl = document.getElementById('led-notify-channels');
-  const colEl = document.getElementById('led-banner-color');
-  const spdEl = document.getElementById('led-banner-speed');
-  const stEl = document.getElementById('led-banner-status');
-  const payload = Object.assign({
-    mode: modeEl ? modeEl.value : 'both',
-    notify_dms: dmEl ? dmEl.checked : true,
-    notify_channels: chEl ? chEl.checked : true,
-    color: colEl ? colEl.value : 'cyan',
-    speed: spdEl ? parseFloat(spdEl.value || '0.6') : 0.6
-  }, extra);
-  const headers = { 'Content-Type': 'application/json' };
-  const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-  const csrfToken = (typeof window.csrfToken === 'string' && window.csrfToken) || (csrfMeta && csrfMeta.content) || '';
-  if (csrfToken) {
-    headers['X-CSRF-Token'] = csrfToken;
-    payload.csrf = csrfToken;
-  }
-  if (stEl) {
-    stEl.dataset.state = '';
-    stEl.textContent = extra.test_text ? 'Queuing message for CoolLEDUX...' : 'Saving LED Banner settings...';
-  }
-  try {
-    const r = await fetch('/api/led-banner', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers,
-      body: JSON.stringify(payload)
-    });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || ('Save failed (HTTP ' + r.status + ')'));
-    if (stEl) {
-      stEl.textContent = extra.test_text
-        ? 'Queued "' + extra.test_text + '" for CoolLEDUX sign.'
-        : 'Saved to led_banner.json.';
-      stEl.dataset.state = 'success';
-    }
-    if (extra.test_text) setTimeout(loadLedBannerSettings, 4500);
-  } catch (err) {
-    if (stEl) {
-      stEl.textContent = err.message || 'Network error saving LED Banner settings.';
-      stEl.dataset.state = 'error';
-    }
-  }
-}
-
-function sendCustomLedBanner() {
-  const inp = document.getElementById('led-banner-custom');
-  const text = inp ? inp.value.trim() : '';
-  if (!text) return;
-  saveLedBannerSettings({ test_text: text });
-  if (inp) inp.value = '';
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-  loadLedBannerSettings();
-});
 
 </script></body></html>"""
 
