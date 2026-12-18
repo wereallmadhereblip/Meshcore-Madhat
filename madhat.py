@@ -9830,6 +9830,7 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     strip_w = W + icon_w + tw + W
     strip = Image.new("RGB", (strip_w, H), (0, 0, 0))
     d = ImageDraw.Draw(strip)
+    d.fontmode = "1"
     x0 = W
     if kind == "advert":
         d.line([x0+6, 4, x0+6, 14], fill=(56, 189, 248), width=2)
