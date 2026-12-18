@@ -9827,11 +9827,12 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     font = ImageFont.truetype(font_path, 13) if os.path.exists(font_path) else ImageFont.load_default()
     tw = max(16, font.getbbox(text)[2])
     icon_w = 16
-    strip_w = W + icon_w + tw + W
+    lead_in = 56
+    strip_w = lead_in + icon_w + tw + W
     strip = Image.new("RGB", (strip_w, H), (0, 0, 0))
     d = ImageDraw.Draw(strip)
     d.fontmode = "1"
-    x0 = W
+    x0 = lead_in
     if kind == "advert":
         d.line([x0+6, 4, x0+6, 14], fill=(56, 189, 248), width=2)
         d.point([(x0+3, 3), (x0+9, 3), (x0+2, 5), (x0+10, 5), (x0+4, 5), (x0+8, 5)], fill=(74, 222, 128))
@@ -9842,15 +9843,15 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
         d.rectangle([x0+3, 8, x0+10, 9], fill=(56, 189, 248))
         d.rectangle([x0+1, 11, x0+12, 12], fill=(217, 70, 239))
     d.text((x0 + icon_w, 1), text, font=font, fill=rgb)
-    n_frames = 90 if loop_forever else 85
+    n_frames = 58 if loop_forever else 56
     max_x = strip_w - W
-    frames = [strip.crop((int((i / (n_frames - 1)) * max_x), 0, int((i / (n_frames - 1)) * max_x) + W, H)) for i in range(n_frames)]
+    frames = [strip.crop((int(round((i / (n_frames - 1)) * max_x)), 0, int(round((i / (n_frames - 1)) * max_x)) + W, H)) for i in range(n_frames)]
     if loop_forever:
-        durations = [70] * n_frames
+        durations = [38] * n_frames
     else:
         blk_end = Image.new("RGB", (W, H), (0, 0, 0))
-        frames.extend([blk_end.copy() for _ in range(4)])
-        durations = [70] * n_frames + [60000] * 4
+        frames.extend([blk_end.copy() for _ in range(3)])
+        durations = [38] * n_frames + [60000] * 3
     gif_path = "/tmp/madhat_led_live.gif"
     frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=durations, loop=0)
     addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
