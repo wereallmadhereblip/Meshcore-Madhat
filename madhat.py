@@ -9805,89 +9805,136 @@ def queue_led_banner(text: str, kind: str = "custom", color_override: str | None
             _led_queue.pop(0)
         _led_queue.append((clean[:120], kind, color, bool(loop_forever)))
 
+def _upload_native_coolledux_program(prog: bytes, addr: str) -> tuple[bool, str]:
+    import importlib.util
+    from bleak import BleakClient, BleakScanner
+
+    spec = importlib.util.spec_from_file_location("cu", "/opt/coolledux-uploader/coolledux-upload.py")
+    cu = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cu)
+    comp = cu.lzss_compress(prog)
+
+    async def _send():
+        dev = await BleakScanner.find_device_by_address(addr, timeout=10.0)
+        if not dev:
+            return False, "Device not found during BLE scan"
+        async with BleakClient(dev, timeout=15.0) as client:
+            await client.write_gatt_char(cu.CHAR, cu.make_start_packet(prog, 0, 1, 1), response=False)
+            await asyncio.sleep(0.25)
+            chunk_sz = 240
+            chunks = [comp[i:i + chunk_sz] for i in range(0, len(comp), chunk_sz)]
+            for idx, ch in enumerate(chunks):
+                await client.write_gatt_char(cu.CHAR, cu.make_chunk_packet(comp, idx, ch), response=False)
+                await asyncio.sleep(0.03)
+            await asyncio.sleep(0.4)
+        return True, "OK"
+
+    subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
+    return asyncio.run(_send())
+
+
 def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: bool = False):
+    import importlib.util
     from PIL import Image, ImageDraw, ImageFont
+
+    spec = importlib.util.spec_from_file_location("cu", "/opt/coolledux-uploader/coolledux-upload.py")
+    cu = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cu)
+
     W, H = 96, 16
+    addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
+
     if text == "__BLANK__" or kind == "blank":
-        gif_path = "/tmp/madhat_led_live.gif"
-        blk = Image.new("RGB", (W, H), (0, 0, 0))
-        blk.save(gif_path, save_all=True, append_images=[blk.copy()], duration=500, loop=0)
-        addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
-        subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
-        subprocess.run(["bluetoothctl", "--timeout", "3", "scan", "on"], capture_output=True, timeout=6)
-        res = subprocess.run(
-            [sys.executable, "/opt/coolledux-uploader/coolledux-upload.py", gif_path, "--address", addr, "--width", str(W), "--height", str(H), "--max-frames", "2", "--speed", "1.0", "--quiet", "--force"],
-            capture_output=True, text=True, timeout=35
-        )
-        led_banner_cfg["last_status"] = "Display cleared (Off)" if res.returncode == 0 else f"Clear err: {(res.stderr or res.stdout or '').strip()[:60]}"
+        col_bits = b"\x00\x00" * W
+        col_colors = cu.rgb444(0, 0, 0) * W
+        inner = bytearray()
+        inner += b"\x01" + (b"\x00" * 7) + b"\x00"
+        inner += cu.u16(0) + cu.u16(0) + cu.u16(W) + cu.u16(H)
+        inner += b"\x00\x00\x00"
+        inner += cu.u16(W) + cu.u32(len(col_bits)) + col_bits + cu.u32(len(col_colors)) + col_colors
+        content_block = cu.u32(len(inner) + 4) + inner
+        nonce = 1 + (int(time.time() * 1000) % 255)
+        prog = bytes([nonce]) + (b"\x00" * 7) + b"\x01\x00" + content_block
+        ok, err = _upload_native_coolledux_program(prog, addr)
+        led_banner_cfg["last_status"] = "Display cleared (Off)" if ok else f"Clear err: {err[:60]}"
         return
+
     palette = {
-        "cyan": (56, 189, 248),
-        "green": (74, 222, 128),
-        "yellow": (250, 204, 21),
-        "magenta": (217, 70, 239),
-        "red": (248, 113, 113),
-        "white": (248, 250, 252),
+        "cyan": (0, 255, 255),
+        "green": (0, 255, 80),
+        "yellow": (255, 210, 0),
+        "magenta": (255, 0, 255),
+        "red": (255, 40, 40),
+        "white": (255, 255, 255),
     }
-    rgb = palette.get(color_name, (56, 189, 248))
+    rgb = palette.get(color_name, (0, 255, 255))
     font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     font = ImageFont.truetype(font_path, 13) if os.path.exists(font_path) else ImageFont.load_default()
-    tw = max(16, font.getbbox(text)[2])
+    tw = max(8, font.getbbox(text)[2])
     icon_w = 16
-    lead_in = 24
-    strip_w = max(W + 85, lead_in + icon_w + tw + 48)
-    strip = Image.new("RGB", (strip_w, H), (0, 0, 0))
-    d = ImageDraw.Draw(strip)
+    total_w = icon_w + tw + 12
+
+    img = Image.new("RGB", (total_w, H), (0, 0, 0))
+    d = ImageDraw.Draw(img)
     d.fontmode = "1"
-    x0 = lead_in
     if kind == "advert":
-        d.line([x0+6, 4, x0+6, 14], fill=(56, 189, 248), width=2)
-        d.point([(x0+3, 3), (x0+9, 3), (x0+2, 5), (x0+10, 5), (x0+4, 5), (x0+8, 5)], fill=(74, 222, 128))
+        d.line([6, 4, 6, 14], fill=(0, 255, 255), width=2)
+        d.point([(3, 3), (9, 3), (2, 5), (10, 5), (4, 5), (8, 5)], fill=(0, 255, 80))
     elif kind in ("dm", "channel"):
-        d.polygon([(x0+7, 2), (x0+3, 8), (x0+6, 8), (x0+5, 14), (x0+10, 8), (x0+7, 8)], fill=(250, 204, 21))
+        d.polygon([(7, 2), (3, 8), (6, 8), (5, 14), (10, 8), (7, 8)], fill=(255, 210, 0))
     else:
-        d.rectangle([x0+3, 3, x0+10, 10], fill=(217, 70, 239))
-        d.rectangle([x0+3, 8, x0+10, 9], fill=(56, 189, 248))
-        d.rectangle([x0+1, 11, x0+12, 12], fill=(217, 70, 239))
-    d.text((x0 + icon_w, 1), text, font=font, fill=rgb)
-    n_frames = 59 if loop_forever else 57
-    max_x = max(1, strip_w - W)
-    frames = [strip.crop((int(round((i / (n_frames - 1)) * max_x)), 0, int(round((i / (n_frames - 1)) * max_x)) + W, H)) for i in range(n_frames)]
-    # Constant scroll speed: delay per frame = pixels moved / base px-per-second
-    # (the uploader then divides it by --speed, so 0.6x = 0.6 * LED_BASE_PXPS).
-    LED_BASE_PXPS = 32.0
-    step_px = max_x / float(n_frames - 1)
-    frame_ms = int(max(40, min(500, round(step_px / LED_BASE_PXPS * 1000))))
-    if loop_forever:
-        durations = [frame_ms] * n_frames
-    else:
-        blk_end = Image.new("RGB", (W, H), (0, 0, 0))
-        frames.extend([blk_end.copy() for _ in range(3)])
-        durations = [frame_ms] * n_frames + [60000] * 3
-    gif_path = "/tmp/madhat_led_live.gif"
-    frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=durations, loop=0)
-    addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
-    spd = str(float(led_banner_cfg.get("speed") or 0.5))
-    subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
-    subprocess.run(["bluetoothctl", "--timeout", "3", "scan", "on"], capture_output=True, timeout=6)
-    res = subprocess.run(
-        [
-            sys.executable, "/opt/coolledux-uploader/coolledux-upload.py",
-            gif_path,
-            "--address", addr,
-            "--width", str(W),
-            "--height", str(H),
-            "--max-frames", str(len(frames)),
-            "--speed", spd,
-            "--quiet", "--force"
-        ],
-        capture_output=True, text=True, timeout=35
-    )
-    if res.returncode == 0:
+        d.rectangle([3, 3, 10, 10], fill=(255, 0, 255))
+        d.rectangle([3, 8, 10, 9], fill=(0, 255, 255))
+        d.rectangle([1, 11, 12, 12], fill=(255, 0, 255))
+    d.text((icon_w, 1), text, font=font, fill=rgb)
+
+    col_bits = bytearray()
+    col_colors = bytearray()
+    default_c = cu.rgb444(*rgb)
+    for x in range(total_w):
+        col_val = 0
+        c_bytes = default_c
+        for y in range(H):
+            pr, pg, pb = img.getpixel((x, y))
+            if pr or pg or pb:
+                col_val |= (1 << (15 - y))
+                c_bytes = cu.rgb444(pr, pg, pb)
+        col_bits += col_val.to_bytes(2, "big")
+        col_colors += c_bytes
+
+    spd_mult = max(0.2, min(2.0, float(led_banner_cfg.get("speed") or 0.6)))
+    hw_speed = max(70, min(245, int(round(60 + spd_mult * 140))))
+
+    inner = bytearray()
+    inner += b"\x01" + (b"\x00" * 7) + b"\x00"
+    inner += cu.u16(0) + cu.u16(0) + cu.u16(W) + cu.u16(H)
+    inner += b"\x01"
+    inner += bytes([hw_speed])
+    inner += b"\x00"
+    inner += cu.u16(total_w)
+    inner += cu.u32(len(col_bits)) + col_bits
+    inner += cu.u32(len(col_colors)) + col_colors
+
+    content_block = cu.u32(len(inner) + 4) + inner
+    nonce = 1 + (int(time.time() * 1000) % 255)
+    prog = bytes([nonce]) + (b"\x00" * 7) + b"\x01\x00" + content_block
+
+    ok, err = _upload_native_coolledux_program(prog, addr)
+    if ok:
         led_banner_cfg["last_sent"] = text
         led_banner_cfg["last_status"] = f"Displayed at {time.strftime('%I:%M:%S %p')}"
+        if not loop_forever:
+            px_per_sec = max(12.0, (hw_speed / 255.0) * 52.0)
+            pass_sec = ((total_w + W) / px_per_sec) + 0.6
+            def _auto_clear(delay_s=pass_sec, target_text=text):
+                time.sleep(delay_s)
+                with _led_lock:
+                    if _led_queue or led_banner_cfg.get("last_sent") != target_text:
+                        return
+                queue_led_banner("__BLANK__", kind="blank")
+            threading.Thread(target=_auto_clear, daemon=True).start()
     else:
-        led_banner_cfg["last_status"] = f"Upload err: {(res.stderr or res.stdout or '').strip()[:80]}"
+        led_banner_cfg["last_status"] = f"Upload err: {err[:80]}"
 
 def _led_banner_worker():
     while True:
