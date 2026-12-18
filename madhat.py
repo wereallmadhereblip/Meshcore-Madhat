@@ -9665,6 +9665,27 @@ async def fnb58_ble_worker():
             dev = await BleakScanner.find_device_by_address(FNB58_MAC, timeout=10.0)
             if not dev:
                 fnb58_state["connected"] = False
+                now = time.time()
+                today = time.strftime("%Y-%m-%d")
+                if fnb58_state["day_key"] != today:
+                    fnb58_state["day_key"] = today
+                    fnb58_state["daily_wh"] = 0.0
+                    fnb58_state["daily_mah"] = 0.0
+                prev_ts = fnb58_state.get("idle_ts") or now
+                dt_h = max(0.0, min(60.0, now - prev_ts)) / 3600.0
+                if dt_h > 0:
+                    est_w = float(fnb58_state.get("power_w") or 3.25)
+                    if est_w < 1.5 or est_w > 10.0:
+                        est_w = 3.25
+                    d_wh = est_w * dt_h
+                    fnb58_state["daily_wh"] += d_wh
+                    fnb58_state["total_wh"] += d_wh
+                    rem = max(0.0, fnb58_state["bank_remaining_wh"] - d_wh)
+                    fnb58_state["bank_remaining_wh"] = rem
+                    fnb58_state["bank_pct"] = round((rem / FNB58_BANK_WH) * 100.0, 2)
+                    if int(now) % 15 < 4:
+                        _save_fnb58_energy()
+                fnb58_state["idle_ts"] = now
                 await asyncio.sleep(3.0)
                 continue
             async with BleakClient(dev, timeout=12.0) as client:
