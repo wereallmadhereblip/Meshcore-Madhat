@@ -9806,6 +9806,7 @@ def queue_led_banner(text: str, kind: str = "custom", color_override: str | None
         _led_queue.append((clean[:120], kind, color, bool(loop_forever)))
 
 def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: bool = False):
+    import textwrap
     from PIL import Image, ImageDraw, ImageFont
     W, H = 96, 16
     if text == "__BLANK__" or kind == "blank":
@@ -9831,41 +9832,66 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
         "white": (248, 250, 252),
     }
     rgb = palette.get(color_name, (56, 189, 248))
-    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-    font = ImageFont.truetype(font_path, 13) if os.path.exists(font_path) else ImageFont.load_default()
-    tw = max(16, font.getbbox(text)[2])
-    icon_w = 16
-    lead_in = 36
-    strip_w = max(W + 96, lead_in + icon_w + tw + W)
-    strip = Image.new("RGB", (strip_w, H), (0, 0, 0))
-    d = ImageDraw.Draw(strip)
-    d.fontmode = "1"
-    x0 = lead_in
-    if kind == "advert":
-        d.line([x0+6, 4, x0+6, 14], fill=(56, 189, 248), width=2)
-        d.point([(x0+3, 3), (x0+9, 3), (x0+2, 5), (x0+10, 5), (4+x0, 5), (8+x0, 5)], fill=(74, 222, 128))
-    elif kind in ("dm", "channel"):
-        d.polygon([(x0+7, 2), (x0+3, 8), (x0+6, 8), (x0+5, 14), (x0+10, 8), (x0+7, 8)], fill=(250, 204, 21))
-    else:
-        d.rectangle([x0+3, 3, x0+10, 10], fill=(217, 70, 239))
-        d.rectangle([x0+3, 8, x0+10, 9], fill=(56, 189, 248))
-        d.rectangle([x0+1, 11, x0+12, 12], fill=(217, 70, 239))
-    d.text((x0 + icon_w, 1), text, font=font, fill=rgb)
 
-    n_frames = 58 if loop_forever else 55
-    max_x = max(1, strip_w - W)
-    frames = [strip.crop((int(round((i / (n_frames - 1)) * max_x)), 0, int(round((i / (n_frames - 1)) * max_x)) + W, H)) for i in range(n_frames)]
+    # Crisp 8px font fits two clean rows (y=0 and y=8) on the 96x16 display (~17-19 chars per row)
+    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    font = ImageFont.truetype(font_path, 8) if os.path.exists(font_path) else ImageFont.load_default()
+
+    # Word-wrap text into lines that fit within 94px width
+    words = text.split()
+    lines = []
+    cur = ""
+    for w in words:
+        cand = f"{cur} {w}".strip()
+        if font.getbbox(cand)[2] <= W - 2:
+            cur = cand
+        else:
+            if cur:
+                lines.append(cur)
+            # Hard-split any single word wider than 94px
+            while font.getbbox(w)[2] > W - 2:
+                cut = max(1, len(w) - 1)
+                while cut > 1 and font.getbbox(w[:cut])[2] > W - 2:
+                    cut -= 1
+                lines.append(w[:cut])
+                w = w[cut:]
+            cur = w
+    if cur:
+        lines.append(cur)
+    if not lines:
+        lines = [text[:18]]
+
+    # Group lines into 2-line pages (max 8 pages = 16 lines)
+    pages = [lines[i:i + 2] for i in range(0, min(len(lines), 16), 2)]
+    frames = []
+    for pg in pages:
+        im = Image.new("RGB", (W, H), (0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.fontmode = "1"
+        if len(pg) == 1:
+            # Center single-line message vertically
+            d.text((1, 4), pg[0], font=font, fill=rgb)
+        else:
+            d.text((1, 0), pg[0], font=font, fill=rgb)
+            d.text((1, 8), pg[1], font=font, fill=rgb)
+        frames.append(im)
+
+    # Calculate per-page hold time from UI speed setting (slower speed = longer reading time per page)
+    spd_val = max(0.2, min(2.0, float(led_banner_cfg.get("speed") or 0.6)))
+    page_ms = int(round(1800 / spd_val))  # ~3.0s per page at 0.6x, ~4.5s at 0.4x
+
     if loop_forever:
-        durations = [75] * n_frames
+        if len(frames) == 1:
+            frames.append(frames[0].copy())
+        durations = [page_ms] * len(frames)
     else:
         blk_end = Image.new("RGB", (W, H), (0, 0, 0))
         frames.extend([blk_end.copy() for _ in range(3)])
-        durations = [75] * n_frames + [60000] * 3
+        durations = [page_ms] * len(pages) + [60000] * 3
 
     gif_path = "/tmp/madhat_led_live.gif"
     frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=durations, loop=0)
     addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
-    spd = str(float(led_banner_cfg.get("speed") or 0.6))
     subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
     subprocess.run(["bluetoothctl", "--timeout", "3", "scan", "on"], capture_output=True, timeout=6)
     res = subprocess.run(
@@ -9876,7 +9902,7 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
             "--width", str(W),
             "--height", str(H),
             "--max-frames", str(len(frames)),
-            "--speed", spd,
+            "--speed", "1.0",
             "--quiet", "--force"
         ],
         capture_output=True, text=True, timeout=35
