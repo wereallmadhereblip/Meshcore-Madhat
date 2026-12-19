@@ -9775,11 +9775,11 @@ def _save_led_cfg():
         pass
 
 _load_led_cfg()
-_save_led_cfg()
 if not LED_BANNER_FILE.exists():
     _save_led_cfg()
 
 def queue_led_banner(text: str, kind: str = "custom", color_override: str | None = None, loop_forever: bool = False):
+    _load_led_cfg()
     raw = str(text or "")
     if raw == "__BLANK__":
         with _led_lock:
@@ -9926,12 +9926,6 @@ async def led_banner_post_handler(request):
         queue_led_banner(str(data["test_text"]), kind="custom", color_override=led_banner_cfg["color"], loop_forever=bool(data.get("loop_custom")))
     elif led_banner_cfg["mode"] == "off" or data.get("turn_off_panel"):
         queue_led_banner("__BLANK__", kind="blank")
-    else:
-        last_msg = str(led_banner_cfg.get("last_sent") or "").strip()
-        if last_msg.startswith("ADVERT:"):
-            last_msg = last_msg[7:].strip()
-        if last_msg and not last_msg.startswith("MODE:"):
-            queue_led_banner(last_msg, kind="custom", color_override=led_banner_cfg["color"])
     return web.json_response(led_banner_cfg)
 
 async def livemap_feed_handler(request):
