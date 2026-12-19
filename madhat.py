@@ -1014,14 +1014,7 @@ def add_chat_message(target_type, target, direction, text, info=None):
     save_chat_store()
     if direction == "incoming":
         app_state["incoming_message_count"] += 1
-        _is_ch = str(key).startswith("channel:")
-        _raw_snd = str(message.get("sender_name") or "").strip()
-        if not _raw_snd and not _is_ch:
-            _c_entry = next((v for k, v in (app_state.get("contacts") or {}).items() if str(k).lower().startswith(str(target_id).lower()[:12])), None)
-            _raw_snd = display_name(target_id, _c_entry) if _c_entry else str(target_id)[:12]
-        _snd = _raw_snd or str(target_id)
-        _txt = str(message.get("text") or "")
-        queue_led_banner(f"{_snd}: {_txt}", kind=("channel" if _is_ch else "dm"))
+
         sender_name = ""
         channel_name = ""
         body = text
@@ -3907,6 +3900,9 @@ async def handle_incoming_message(event):
                 room_sender = _cand
             if _rest:
                 query_text = _rest
+    _led_sender = room_sender if (_is_room and room_sender) else display_name(resolved_sender, _entry)
+    queue_led_banner(f"{_led_sender}: {query_text}", kind=("channel" if _is_room else "dm"))
+    if _is_room:
         if room_sender:
             info["sender_name"] = room_sender
 
@@ -4356,7 +4352,8 @@ async def handle_advertisement(event):
         if str(incoming_advert_events[_idx].get("public_key", "")).lower() == public_key:
             del incoming_advert_events[_idx]
     incoming_advert_events.append(rec)
-    queue_led_banner(f"{rec.get('name') or public_key[:8]} ({rec.get('hops', '?')} hops)", kind="advert")
+    if str(led_banner_cfg.get("mode") or "off").lower() in ("adverts", "both"):
+        queue_led_banner(f"{rec.get('name') or public_key[:8]} ({rec.get('hops', '?')} hops)", kind="advert")
     if public_key in (app_config.get("room_passwords") or {}):
         asyncio.create_task(auto_relogin_saved_rooms(public_key))
 
@@ -9784,7 +9781,7 @@ def queue_led_banner(text: str, kind: str = "custom", color_override: str | None
     if raw == "__BLANK__":
         with _led_lock:
             _led_queue.clear()
-            _led_queue.append(("__BLANK__", "blank", "cyan"))
+            _led_queue.append(("__BLANK__", "blank", "cyan", False))
         return
     clean = " ".join(raw.split()).strip()
     if not clean:
