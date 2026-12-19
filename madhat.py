@@ -3996,6 +3996,9 @@ async def handle_incoming_channel_message(event):
     if parse_channel_sender(text).casefold() in blocked_senders:
         return
     add_chat_message("channel", channel_target, "incoming", text, reception_info(packet))
+    _ch_entry = next((v for k, v in (app_state.get("channels") or {}).items() if str(k) == channel_target), None)
+    _ch_label = display_name(channel_target, _ch_entry) if _ch_entry is not None else f"#{channel_target}"
+    queue_led_banner(f"[{_ch_label}] {text}", kind="channel")
     record_trace_event("channel", "inbound", channel_target)
     log_to_dash(f"Received channel {channel_target} message: {text}")
 
