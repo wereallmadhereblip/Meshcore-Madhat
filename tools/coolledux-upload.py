@@ -745,10 +745,6 @@ def load_gif_frames(path, width, height, max_frames, speed=1.0, force=False):
     if not frames:
         raise RuntimeError("No frames loaded from GIF")
 
-    # Preserve the v0.1 --force behavior exactly.
-    if force and delays:
-        delays[0] = 20 + (int(time.time() * 1000) % 500)
-
     return frames, delays
 
 
@@ -788,8 +784,10 @@ def build_native_program_from_gif(
 
     content_block = u32(len(inner) + 4) + inner
 
+    force_nonce = (1 + (int(time.time() * 1000) % 255)) if force else 0
     program = bytearray()
-    program += b"\x00" * 8
+    program += bytes([force_nonce])
+    program += b"\x00" * 7
     program += b"\x01"
     program += b"\x00"
     program += content_block
@@ -1034,51 +1032,59 @@ async def upload_program(args, program, label, details=None):
     print(f"crc:                 {crc32_coolledux(program):08x}")
     print(f"chunks:              {len(chunk_list)}")
 
-    async with BleakClient(args.address) as client:
-        print("connected")
-        await client.start_notify(CHAR, notification_handler)
-        await asyncio.sleep(0.2)
+    for attempt in range(4):
+        try:
+            async with BleakClient(args.address) as client:
+                print("connected")
+                await client.start_notify(CHAR, notification_handler)
+                await asyncio.sleep(0.2)
 
-        print("sending login")
-        await write_ble_packet(client, wrap(bytes.fromhex("0d 55 55 55 55 55 55 55 00")))
-        await wait_for_ack("login")
-        print("login ACK OK")
+                print("sending login")
+                await write_ble_packet(client, wrap(bytes.fromhex("0d 55 55 55 55 55 55 55 00")))
+                await wait_for_ack("login")
+                print("login ACK OK")
 
-        if args.brightness is not None:
-            print(f"setting brightness {args.brightness}")
-            await write_ble_packet(client, make_brightness_packet(args.brightness))
-            await wait_for_ack("brightness")
-            print("brightness ACK OK")
+                if args.brightness is not None:
+                    print(f"setting brightness {args.brightness}")
+                    await write_ble_packet(client, make_brightness_packet(args.brightness))
+                    await wait_for_ack("brightness")
+                    print("brightness ACK OK")
 
-        print("sending start")
-        await write_ble_packet(client, make_start_packet(program, index=args.index))
-        start_ack = await wait_for_ack("start")
-        print("start ACK OK")
+                print("sending start")
+                await write_ble_packet(client, make_start_packet(program, index=args.index))
+                start_ack = await wait_for_ack("start")
+                print("start ACK OK")
 
-        if len(start_ack) >= 2 and start_ack[1] == 1:
-            print("panel says program already exists / no need to resend")
-            print("done, watch panel")
-            await asyncio.sleep(3)
-            return
+                if len(start_ack) >= 2 and start_ack[1] == 1:
+                    print("panel says program already exists / no need to resend")
+                    print("done, watch panel")
+                    await asyncio.sleep(3)
+                    return
 
-        if len(start_ack) >= 2 and start_ack[1] == 3:
-            print("panel requested retransmit from chunk 0")
+                if len(start_ack) >= 2 and start_ack[1] == 3:
+                    print("panel requested retransmit from chunk 0")
 
-        if len(start_ack) >= 2 and start_ack[1] not in (0, 3):
-            print(f"ERROR: panel rejected start packet with status {start_ack[1]:02x}.")
-            return
+                if len(start_ack) >= 2 and start_ack[1] not in (0, 3):
+                    print(f"ERROR: panel rejected start packet with status {start_ack[1]:02x}.")
+                    return
 
-        for idx, chunk in enumerate(chunk_list):
-            percent = int(((idx + 1) / len(chunk_list)) * 100)
-            print(f"sending chunk {idx + 1}/{len(chunk_list)} ({percent}%), raw {len(chunk)}")
-            await write_ble_packet(client, make_chunk_packet(compressed, idx, chunk))
-            await wait_for_ack("chunk")
-            if idx == len(chunk_list) - 1:
-                print("final chunk ACK OK")
-            await asyncio.sleep(0.03)
+                for idx, chunk in enumerate(chunk_list):
+                    percent = int(((idx + 1) / len(chunk_list)) * 100)
+                    print(f"sending chunk {idx + 1}/{len(chunk_list)} ({percent}%), raw {len(chunk)}")
+                    await write_ble_packet(client, make_chunk_packet(compressed, idx, chunk))
+                    await wait_for_ack("chunk")
+                    if idx == len(chunk_list) - 1:
+                        print("final chunk ACK OK")
+                    await asyncio.sleep(0.03)
 
-        print("done, watch panel")
-        await asyncio.sleep(3)
+                print("done, watch panel")
+                await asyncio.sleep(3)
+                return
+        except Exception as err:
+            if attempt < 3:
+                await asyncio.sleep(1.2)
+                continue
+            raise
 
 
 async def upload_multiple(args, gif_paths):

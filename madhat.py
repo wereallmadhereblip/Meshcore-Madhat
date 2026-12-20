@@ -7812,6 +7812,7 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 <label for="led-banner-color">Text Color
 <select id="led-banner-color">
 <option value="cyan">Cyan</option>
+<option value="blue">Blue</option>
 <option value="green">Green</option>
 <option value="yellow">Yellow</option>
 <option value="magenta">Magenta</option>
@@ -9821,11 +9822,44 @@ def queue_led_banner(text: str, kind: str = "custom", color_override: str | None
             return
         if kind == "channel" and (mode not in ("notifications", "both") or not led_banner_cfg.get("notify_channels", True)):
             return
-    color = color_override or str(led_banner_cfg.get("color") or "cyan")
+    if color_override:
+        color = color_override
+    elif kind == "channel":
+        color = "blue"
+    else:
+        color = str(led_banner_cfg.get("color") or "cyan")
     with _led_lock:
         if len(_led_queue) >= 6:
             _led_queue.pop(0)
         _led_queue.append((clean[:120], kind, color, bool(loop_forever)))
+
+def _tokenize_led_text(text: str, default_color: tuple[int, int, int] = (248, 250, 252)):
+    s = text.strip()
+    tokens = []
+    # 1. Channel prefix: [#channel] or [#0] -> Blue (59, 130, 246)
+    ch_match = re.match(r"^(\[[^\]]+\])\s*", s)
+    if ch_match:
+        tokens.append((ch_match.group(1), (59, 130, 246)))
+        s = s[ch_match.end():]
+
+    # 2. Sender name: [Sender]: or Sender: -> Red (248, 113, 113)
+    sender_match = re.match(r"^(?:(\[[^\]]+\]:?)|([^:\r\n]{1,35}:))\s*", s)
+    if sender_match:
+        tokens.append((sender_match.group(0).strip(), (248, 113, 113)))
+        s = s[sender_match.end():]
+
+    # 3. Message body: @mentions -> Purple (192, 132, 252), other words -> default_color (White)
+    mention_re = re.compile(r"(@\[[^\]]+\]|@[A-Za-z0-9_-]+)")
+    parts = mention_re.split(s)
+    for part in parts:
+        if not part:
+            continue
+        if mention_re.fullmatch(part):
+            tokens.append((part, (192, 132, 252)))
+        else:
+            for w in part.split():
+                tokens.append((w, default_color))
+    return tokens
 
 def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: bool = False):
     import textwrap
@@ -9847,88 +9881,104 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
 
     palette = {
         "cyan": (56, 189, 248),
+        "blue": (59, 130, 246),
+        "purple": (192, 132, 252),
         "green": (74, 222, 128),
         "yellow": (250, 204, 21),
         "magenta": (217, 70, 239),
         "red": (248, 113, 113),
         "white": (248, 250, 252),
     }
-    rgb = palette.get(color_name, (56, 189, 248))
+    body_color = (248, 250, 252) if kind in ("channel", "dm") else palette.get(color_name, (248, 250, 252))
+    tokens = _tokenize_led_text(text, default_color=body_color)
 
-    # Crisp 8px font fits two clean rows (y=0 and y=8) on the 96x16 display (~17-19 chars per row)
-    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-    font = ImageFont.truetype(font_path, 8) if os.path.exists(font_path) else ImageFont.load_default()
+    font_bold_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    font = ImageFont.truetype(font_bold_path, 12) if os.path.exists(font_bold_path) else ImageFont.load_default()
+    sp = font.getbbox(" ")[2]
 
-    # Word-wrap text into lines that fit within 94px width
-    words = text.split()
-    lines = []
-    cur = ""
-    for w in words:
-        cand = f"{cur} {w}".strip()
-        if font.getbbox(cand)[2] <= W - 2:
-            cur = cand
-        else:
-            if cur:
-                lines.append(cur)
-            # Hard-split any single word wider than 94px
-            while font.getbbox(w)[2] > W - 2:
-                cut = max(1, len(w) - 1)
-                while cut > 1 and font.getbbox(w[:cut])[2] > W - 2:
-                    cut -= 1
-                lines.append(w[:cut])
-                w = w[cut:]
-            cur = w
-    if cur:
-        lines.append(cur)
-    if not lines:
-        lines = [text[:18]]
-
-    # Group lines into 2-line pages (max 8 pages = 16 lines)
-    pages = [lines[i:i + 2] for i in range(0, min(len(lines), 16), 2)]
-    frames = []
-    for pg in pages:
-        im = Image.new("RGB", (W, H), (0, 0, 0))
-        d = ImageDraw.Draw(im)
-        d.fontmode = "1"
-        if len(pg) == 1:
-            # Center single-line message vertically
-            d.text((1, 4), pg[0], font=font, fill=rgb)
-        else:
-            d.text((1, 0), pg[0], font=font, fill=rgb)
-            d.text((1, 8), pg[1], font=font, fill=rgb)
-        frames.append(im)
-
-    # Calculate per-page hold time from UI speed setting (slower speed = longer reading time per page)
+    # Calculate total text width with bold 12px font
+    text_w = sum(font.getbbox(w)[2] for w, _ in tokens) + max(0, len(tokens) - 1) * sp
     spd_val = max(0.2, min(2.0, float(led_banner_cfg.get("speed") or 0.6)))
-    page_ms = int(round(1800 / spd_val))  # ~3.0s per page at 0.6x, ~4.5s at 0.4x
 
-    if loop_forever:
-        if len(frames) == 1:
-            frames.append(frames[0].copy())
-        durations = [page_ms] * len(frames)
-    else:
-        blk_end = Image.new("RGB", (W, H), (0, 0, 0))
-        frames.extend([blk_end.copy() for _ in range(3)])
-        durations = [page_ms] * len(pages) + [60000] * 3
-
-    gif_path = "/tmp/madhat_led_live.gif"
-    frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=durations, loop=0)
     addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
     subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
     subprocess.run(["bluetoothctl", "--timeout", "3", "scan", "on"], capture_output=True, timeout=6)
-    res = subprocess.run(
-        [
-            sys.executable, COOLLEDUX_UPLOADER,
-            gif_path,
-            "--address", addr,
-            "--width", str(W),
-            "--height", str(H),
-            "--max-frames", str(len(frames)),
-            "--speed", "1.0",
-            "--quiet", "--force"
-        ],
-        capture_output=True, text=True, timeout=35
-    )
+
+    # If message is short and fits within the 96px screen, display statically for at least 4.0s
+    if text_w <= W - 2:
+        im = Image.new("RGB", (W, H), (0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.fontmode = "1"
+        x = max(1, (W - text_w) // 2) if len(tokens) == 1 else 1
+        for w, col in tokens:
+            d.text((x, 0), w, font=font, fill=col)
+            x += font.getbbox(w)[2] + sp
+        frames = [im]
+        page_ms = max(4000, int(round(4000 / spd_val)))
+        if loop_forever:
+            frames.append(im.copy())
+            durations = [page_ms, page_ms]
+        else:
+            blk_end = Image.new("RGB", (W, H), (0, 0, 0))
+            frames.extend([blk_end.copy() for _ in range(3)])
+            durations = [page_ms] + [60000] * 3
+
+        gif_path = "/tmp/madhat_led_live.gif"
+        frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=durations, loop=0)
+        res = subprocess.run(
+            [
+                sys.executable, COOLLEDUX_UPLOADER,
+                gif_path,
+                "--address", addr,
+                "--width", str(W),
+                "--height", str(H),
+                "--max-frames", str(len(frames)),
+                "--speed", "1.0",
+                "--quiet", "--force"
+            ],
+            capture_output=True, text=True, timeout=35
+        )
+    else:
+        # Long message (e.g. coordinates, long chat sentences):
+        # Smooth marquee scroll so the ENTIRE message is displayed cleanly without dropping text!
+        lead_in = 36
+        strip_w = lead_in + text_w + 16
+        strip = Image.new("RGB", (strip_w, H), (0, 0, 0))
+        d = ImageDraw.Draw(strip)
+        d.fontmode = "1"
+        x = lead_in
+        for w, col in tokens:
+            d.text((x, 0), w, font=font, fill=col)
+            x += font.getbbox(w)[2] + sp
+
+        max_x = max(1, strip_w - W)
+        n_frames = 45 if loop_forever else 40
+        frames = [strip.crop((int(round((i / (n_frames - 1)) * max_x)), 0, int(round((i / (n_frames - 1)) * max_x)) + W, H)) for i in range(n_frames)]
+
+        # Calculate per-frame duration from UI speed setting (slower speed = longer delay)
+        frame_delay = max(45, min(150, int(round(50 / spd_val))))
+        if loop_forever:
+            durations = [frame_delay] * n_frames
+        else:
+            blk_end = Image.new("RGB", (W, H), (0, 0, 0))
+            frames.extend([blk_end.copy() for _ in range(2)])
+            durations = [frame_delay] * n_frames + [60000] * 2
+
+        gif_path = "/tmp/madhat_led_live.gif"
+        frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=durations, loop=0)
+        res = subprocess.run(
+            [
+                sys.executable, COOLLEDUX_UPLOADER,
+                gif_path,
+                "--address", addr,
+                "--width", str(W),
+                "--height", str(H),
+                "--max-frames", str(len(frames)),
+                "--speed", "1.0",
+                "--quiet", "--force"
+            ],
+            capture_output=True, text=True, timeout=35
+        )
     if res.returncode == 0:
         led_banner_cfg["last_sent"] = text
         led_banner_cfg["last_status"] = f"Displayed at {time.strftime('%I:%M:%S %p')}"
@@ -9961,7 +10011,7 @@ async def led_banner_post_handler(request):
         led_banner_cfg["notify_dms"] = bool(data["notify_dms"])
     if "notify_channels" in data:
         led_banner_cfg["notify_channels"] = bool(data["notify_channels"])
-    if "color" in data and str(data["color"]) in ("cyan", "green", "yellow", "magenta", "red", "white"):
+    if "color" in data and str(data["color"]) in ("cyan", "blue", "green", "yellow", "magenta", "red", "white"):
         led_banner_cfg["color"] = str(data["color"])
     if "speed" in data:
         led_banner_cfg["speed"] = max(0.2, min(2.0, float(data["speed"])))
@@ -9971,7 +10021,9 @@ async def led_banner_post_handler(request):
     with _led_lock:
         _led_queue.clear()
     if data.get("test_text"):
-        queue_led_banner(str(data["test_text"]), kind="custom", color_override=led_banner_cfg["color"], loop_forever=bool(data.get("loop_custom")))
+        _k = str(data.get("kind") or "custom")
+        _col = data.get("color") if "color" in data else (None if _k == "channel" else led_banner_cfg["color"])
+        queue_led_banner(str(data["test_text"]), kind=_k, color_override=_col, loop_forever=bool(data.get("loop_custom")))
     elif led_banner_cfg["mode"] == "off" or data.get("turn_off_panel"):
         queue_led_banner("__BLANK__", kind="blank")
     return web.json_response(led_banner_cfg)
