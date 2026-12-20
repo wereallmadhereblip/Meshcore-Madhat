@@ -9862,14 +9862,13 @@ def _tokenize_led_text(text: str, default_color: tuple[int, int, int] = (248, 25
     return tokens
 
 def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: bool = False):
-    import textwrap
     from PIL import Image, ImageDraw, ImageFont
     W, H = 96, 16
+    addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
     if text == "__BLANK__" or kind == "blank":
         gif_path = "/tmp/madhat_led_live.gif"
         blk = Image.new("RGB", (W, H), (0, 0, 0))
         blk.save(gif_path, save_all=True, append_images=[blk.copy()], duration=500, loop=0)
-        addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
         subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
         subprocess.run(["bluetoothctl", "--timeout", "3", "scan", "on"], capture_output=True, timeout=6)
         res = subprocess.run(
@@ -9891,94 +9890,97 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     }
     body_color = (248, 250, 252) if kind in ("channel", "dm") else palette.get(color_name, (248, 250, 252))
     tokens = _tokenize_led_text(text, default_color=body_color)
+    spd_val = max(0.2, min(2.0, float(led_banner_cfg.get("speed") or 1.0)))
 
-    font_bold_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-    font = ImageFont.truetype(font_bold_path, 12) if os.path.exists(font_bold_path) else ImageFont.load_default()
-    sp = font.getbbox(" ")[2]
+    # Crisp 8px font fits two razor-sharp stationary rows (y=0 and y=8) on 96x16
+    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    font = ImageFont.truetype(font_path, 8) if os.path.exists(font_path) else ImageFont.load_default()
+    sp = max(2, font.getbbox(" ")[2])
 
-    # Calculate total text width with bold 12px font
-    text_w = sum(font.getbbox(w)[2] for w, _ in tokens) + max(0, len(tokens) - 1) * sp
-    spd_val = max(0.2, min(2.0, float(led_banner_cfg.get("speed") or 0.6)))
+    # Lay out colored word tokens into wrapped lines (max 94px wide)
+    lines = []
+    cur_line = []
+    cur_w = 0
+    for w, col in tokens:
+        ww = font.getbbox(w)[2]
+        if ww > W - 2:
+            # Split extra-long single token (like a long URL or hash) across lines
+            while w:
+                cut = len(w)
+                while cut > 1 and font.getbbox(w[:cut])[2] > W - 2:
+                    cut -= 1
+                if cur_line:
+                    lines.append(cur_line)
+                    cur_line, cur_w = [], 0
+                lines.append([(w[:cut], col)])
+                w = w[cut:]
+            continue
+        add_w = ww if not cur_line else (sp + ww)
+        if cur_w + add_w <= W - 2:
+            cur_line.append((w, col))
+            cur_w += add_w
+        else:
+            lines.append(cur_line)
+            cur_line = [(w, col)]
+            cur_w = ww
+    if cur_line:
+        lines.append(cur_line)
+    if not lines:
+        lines = [[(text[:18], body_color)]]
 
-    addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
+    # Build 2-line pages (max 8 pages) with word-by-word stationary reveal (zero motion blur!)
+    pages = [lines[i:i + 2] for i in range(0, min(len(lines), 16), 2)]
+    frames = []
+    durations = []
+    word_ms = max(140, min(550, int(round(260 / spd_val))))
+    hold_ms = max(1600, min(5000, int(round(2600 / spd_val))))
+
+    for pg in pages:
+        total_words = sum(len(row) for row in pg)
+        # Reveal words progressively if within 42-frame cap, else show complete 2-line page
+        steps = range(1, total_words + 1) if (len(frames) + total_words + 4 <= 44) else [total_words]
+        for shown_count in steps:
+            im = Image.new("RGB", (W, H), (0, 0, 0))
+            d = ImageDraw.Draw(im)
+            d.fontmode = "1"
+            rem = shown_count
+            for row_idx, row in enumerate(pg):
+                if rem <= 0:
+                    break
+                y = 4 if len(pg) == 1 else (row_idx * 8)
+                x = 1
+                for w, col in row[:rem]:
+                    d.text((x, y), w, font=font, fill=col)
+                    x += font.getbbox(w)[2] + sp
+                rem -= len(row)
+            frames.append(im)
+            durations.append(hold_ms if shown_count == total_words else word_ms)
+
+    if not loop_forever:
+        blk_end = Image.new("RGB", (W, H), (0, 0, 0))
+        frames.extend([blk_end.copy() for _ in range(3)])
+        durations.extend([60000] * 3)
+    elif len(frames) == 1:
+        frames.append(frames[0].copy())
+        durations.append(hold_ms)
+
+    gif_path = "/tmp/madhat_led_live.gif"
+    frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=durations, loop=0)
     subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
     subprocess.run(["bluetoothctl", "--timeout", "3", "scan", "on"], capture_output=True, timeout=6)
-
-    # If message is short and fits within the 96px screen, display statically for at least 4.0s
-    if text_w <= W - 2:
-        im = Image.new("RGB", (W, H), (0, 0, 0))
-        d = ImageDraw.Draw(im)
-        d.fontmode = "1"
-        x = max(1, (W - text_w) // 2) if len(tokens) == 1 else 1
-        for w, col in tokens:
-            d.text((x, 0), w, font=font, fill=col)
-            x += font.getbbox(w)[2] + sp
-        frames = [im]
-        page_ms = max(4000, int(round(4000 / spd_val)))
-        if loop_forever:
-            frames.append(im.copy())
-            durations = [page_ms, page_ms]
-        else:
-            blk_end = Image.new("RGB", (W, H), (0, 0, 0))
-            frames.extend([blk_end.copy() for _ in range(3)])
-            durations = [page_ms] + [60000] * 3
-
-        gif_path = "/tmp/madhat_led_live.gif"
-        frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=durations, loop=0)
-        res = subprocess.run(
-            [
-                sys.executable, COOLLEDUX_UPLOADER,
-                gif_path,
-                "--address", addr,
-                "--width", str(W),
-                "--height", str(H),
-                "--max-frames", str(len(frames)),
-                "--speed", "1.0",
-                "--quiet", "--force"
-            ],
-            capture_output=True, text=True, timeout=35
-        )
-    else:
-        # Long message (e.g. coordinates, long chat sentences):
-        # Smooth marquee scroll so the ENTIRE message is displayed cleanly without dropping text!
-        lead_in = 36
-        strip_w = lead_in + text_w + 16
-        strip = Image.new("RGB", (strip_w, H), (0, 0, 0))
-        d = ImageDraw.Draw(strip)
-        d.fontmode = "1"
-        x = lead_in
-        for w, col in tokens:
-            d.text((x, 0), w, font=font, fill=col)
-            x += font.getbbox(w)[2] + sp
-
-        max_x = max(1, strip_w - W)
-        n_frames = 45 if loop_forever else 40
-        frames = [strip.crop((int(round((i / (n_frames - 1)) * max_x)), 0, int(round((i / (n_frames - 1)) * max_x)) + W, H)) for i in range(n_frames)]
-
-        # Calculate per-frame duration from UI speed setting (slower speed = longer delay)
-        frame_delay = max(45, min(150, int(round(50 / spd_val))))
-        if loop_forever:
-            durations = [frame_delay] * n_frames
-        else:
-            blk_end = Image.new("RGB", (W, H), (0, 0, 0))
-            frames.extend([blk_end.copy() for _ in range(2)])
-            durations = [frame_delay] * n_frames + [60000] * 2
-
-        gif_path = "/tmp/madhat_led_live.gif"
-        frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=durations, loop=0)
-        res = subprocess.run(
-            [
-                sys.executable, COOLLEDUX_UPLOADER,
-                gif_path,
-                "--address", addr,
-                "--width", str(W),
-                "--height", str(H),
-                "--max-frames", str(len(frames)),
-                "--speed", "1.0",
-                "--quiet", "--force"
-            ],
-            capture_output=True, text=True, timeout=35
-        )
+    res = subprocess.run(
+        [
+            sys.executable, COOLLEDUX_UPLOADER,
+            gif_path,
+            "--address", addr,
+            "--width", str(W),
+            "--height", str(H),
+            "--max-frames", str(len(frames)),
+            "--speed", "1.0",
+            "--quiet", "--force"
+        ],
+        capture_output=True, text=True, timeout=45
+    )
     if res.returncode == 0:
         led_banner_cfg["last_sent"] = text
         led_banner_cfg["last_status"] = f"Displayed at {time.strftime('%I:%M:%S %p')}"
