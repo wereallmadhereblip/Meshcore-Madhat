@@ -9970,18 +9970,13 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
             line_ends.append((x, y, row_col))
 
         if show_cursor:
-            # Draw cursor at the end of every completed line and at the active typing position
-            drawn_positions = set()
-            for lx, ly, lcol in line_ends[:-1]:
-                cx = min(W - 4, lx + 1)
-                d.rectangle([cx, ly + 1, cx + 2, ly + 6], fill=lcol)
-                drawn_positions.add((cx, ly))
+            # Draw cursor only at the active typing position / end of the message
             cx = min(W - 4, last_x + 1)
-            if (cx, last_y) not in drawn_positions:
-                d.rectangle([cx, last_y + 1, cx + 2, last_y + 6], fill=last_col)
+            d.rectangle([cx, last_y + 1, cx + 2, last_y + 6], fill=last_col)
         return im
 
-    for pg in pages:
+    for pg_idx, pg in enumerate(pages):
+        is_last_page = (pg_idx == len(pages) - 1)
         pg_chars = sum(len(w) for row in pg for w, _ in row)
         steps = list(range(1, pg_chars + 1, char_step))
         if not steps or steps[-1] != pg_chars:
@@ -9992,15 +9987,19 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
             frames.append(_render_page_state(pg, shown_chars, show_cursor=True))
             durations.append(char_ms)
 
-        # Completed page: blink cursor ON and OFF at the end of every line across the reading hold
-        half_blink_ms = max(350, int(round(hold_ms / (blink_cycles_per_page * 2))))
-        im_cursor_on = _render_page_state(pg, pg_chars, show_cursor=True)
-        im_cursor_off = _render_page_state(pg, pg_chars, show_cursor=False)
-        for _ in range(blink_cycles_per_page):
-            frames.append(im_cursor_on.copy())
-            durations.append(half_blink_ms)
-            frames.append(im_cursor_off.copy())
-            durations.append(half_blink_ms)
+        # Only blink the cursor at the end of the final page; intermediate pages hold cleanly
+        if is_last_page:
+            half_blink_ms = max(350, int(round(hold_ms / (blink_cycles_per_page * 2))))
+            im_cursor_on = _render_page_state(pg, pg_chars, show_cursor=True)
+            im_cursor_off = _render_page_state(pg, pg_chars, show_cursor=False)
+            for _ in range(blink_cycles_per_page):
+                frames.append(im_cursor_on.copy())
+                durations.append(half_blink_ms)
+                frames.append(im_cursor_off.copy())
+                durations.append(half_blink_ms)
+        else:
+            frames.append(_render_page_state(pg, pg_chars, show_cursor=False))
+            durations.append(hold_ms)
 
     if not loop_forever:
         blk_end = Image.new("RGB", (W, H), (0, 0, 0))
