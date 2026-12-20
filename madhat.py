@@ -9862,6 +9862,7 @@ def _tokenize_led_text(text: str, default_color: tuple[int, int, int] = (248, 25
     return tokens
 
 def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: bool = False):
+    import math
     from PIL import Image, ImageDraw, ImageFont
     W, H = 96, 16
     addr = str(led_banner_cfg.get("address") or "01:00:00:EB:CB:78").strip()
@@ -9890,24 +9891,25 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     }
     body_color = (248, 250, 252) if kind in ("channel", "dm") else palette.get(color_name, (248, 250, 252))
     tokens = _tokenize_led_text(text, default_color=body_color)
-    spd_val = max(0.2, min(2.0, float(led_banner_cfg.get("speed") or 1.0)))
+    spd_val = max(0.2, min(2.0, float(led_banner_cfg.get("speed") or 0.8)))
 
     # Crisp 8px font fits two razor-sharp stationary rows (y=0 and y=8) on 96x16
     font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     font = ImageFont.truetype(font_path, 8) if os.path.exists(font_path) else ImageFont.load_default()
     sp = max(2, font.getbbox(" ")[2])
+    cursor_w = 4  # Leave 4px room for the typing cursor block
 
-    # Lay out colored word tokens into wrapped lines (max 94px wide)
+    # Lay out colored word tokens into wrapped lines (max 90px wide so cursor fits cleanly)
+    max_line_w = W - 2 - cursor_w
     lines = []
     cur_line = []
     cur_w = 0
     for w, col in tokens:
         ww = font.getbbox(w)[2]
-        if ww > W - 2:
-            # Split extra-long single token (like a long URL or hash) across lines
+        if ww > max_line_w:
             while w:
                 cut = len(w)
-                while cut > 1 and font.getbbox(w[:cut])[2] > W - 2:
+                while cut > 1 and font.getbbox(w[:cut])[2] > max_line_w:
                     cut -= 1
                 if cur_line:
                     lines.append(cur_line)
@@ -9916,7 +9918,7 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
                 w = w[cut:]
             continue
         add_w = ww if not cur_line else (sp + ww)
-        if cur_w + add_w <= W - 2:
+        if cur_w + add_w <= max_line_w:
             cur_line.append((w, col))
             cur_w += add_w
         else:
@@ -9926,35 +9928,63 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     if cur_line:
         lines.append(cur_line)
     if not lines:
-        lines = [[(text[:18], body_color)]]
+        lines = [[(text[:17], body_color)]]
 
-    # Build 2-line pages (max 8 pages) with word-by-word stationary reveal (zero motion blur!)
-    pages = [lines[i:i + 2] for i in range(0, min(len(lines), 16), 2)]
+    # Build 2-line pages (max 6 pages) with true character-by-character typewriter animation + cursor
+    pages = [lines[i:i + 2] for i in range(0, min(len(lines), 12), 2)]
     frames = []
     durations = []
-    word_ms = max(140, min(550, int(round(260 / spd_val))))
-    hold_ms = max(1600, min(5000, int(round(2600 / spd_val))))
+    # Slower typewriter speed + longer reading hold (~4.5s-5.5s per completed screen)
+    char_ms = max(95, min(320, int(round(135 / spd_val))))
+    hold_ms = max(3800, min(8000, int(round(4500 / spd_val))))
+
+    # Count total characters across all pages so total frames stay <= 42 (panel flash limit is 55)
+    total_chars_all = sum(
+        sum(len(w) for row in pg for w, _ in row)
+        for pg in pages
+    )
+    frame_budget = 38
+    char_step = max(1, math.ceil(total_chars_all / frame_budget))
 
     for pg in pages:
-        total_words = sum(len(row) for row in pg)
-        # Reveal words progressively if within 42-frame cap, else show complete 2-line page
-        steps = range(1, total_words + 1) if (len(frames) + total_words + 4 <= 44) else [total_words]
-        for shown_count in steps:
+        pg_chars = sum(len(w) for row in pg for w, _ in row)
+        steps = list(range(1, pg_chars + 1, char_step))
+        if not steps or steps[-1] != pg_chars:
+            steps.append(pg_chars)
+
+        for shown_chars in steps:
             im = Image.new("RGB", (W, H), (0, 0, 0))
             d = ImageDraw.Draw(im)
             d.fontmode = "1"
-            rem = shown_count
+            rem = shown_chars
+            last_x, last_y, last_col = 1, (4 if len(pg) == 1 else 0), body_color
+            is_complete = (shown_chars >= pg_chars)
+
             for row_idx, row in enumerate(pg):
                 if rem <= 0:
                     break
                 y = 4 if len(pg) == 1 else (row_idx * 8)
                 x = 1
-                for w, col in row[:rem]:
-                    d.text((x, y), w, font=font, fill=col)
-                    x += font.getbbox(w)[2] + sp
-                rem -= len(row)
+                for w_idx, (w, col) in enumerate(row):
+                    if rem <= 0:
+                        break
+                    take = min(len(w), rem)
+                    frag = w[:take]
+                    d.text((x, y), frag, font=font, fill=col)
+                    x += font.getbbox(frag)[2]
+                    last_x, last_y, last_col = x, y, col
+                    rem -= take
+                    if take == len(w) and rem > 0 and w_idx < len(row) - 1:
+                        x += sp
+                        last_x = x
+
+            # Draw crisp typewriter cursor block while typing (hide once page completes so text is spotless)
+            if not is_complete:
+                cx = min(W - 4, last_x + 1)
+                d.rectangle([cx, last_y + 1, cx + 2, last_y + 6], fill=last_col)
+
             frames.append(im)
-            durations.append(hold_ms if shown_count == total_words else word_ms)
+            durations.append(hold_ms if is_complete else char_ms)
 
     if not loop_forever:
         blk_end = Image.new("RGB", (W, H), (0, 0, 0))
