@@ -9765,6 +9765,7 @@ async def fnb58_calibrate_handler(request):
 
 # --- CoolLEDUX 96x16 BLE LED Banner Integration (01:00:00:EB:CB:78) ---
 LED_BANNER_FILE = Path(__file__).resolve().parent / "led_banner.json"
+COOLLEDUX_UPLOADER = str(Path(__file__).resolve().parent / "tools" / "coolledux-upload.py") if (Path(__file__).resolve().parent / "tools" / "coolledux-upload.py").exists() else "/opt/coolledux-uploader/coolledux-upload.py"
 led_banner_cfg = {
     "address": os.environ.get("COOLLEDUX_MAC", "01:00:00:EB:CB:78").strip(),
     "mode": "notifications", # off | adverts | notifications | both
@@ -9838,7 +9839,7 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
         subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
         subprocess.run(["bluetoothctl", "--timeout", "3", "scan", "on"], capture_output=True, timeout=6)
         res = subprocess.run(
-            [sys.executable, "/opt/coolledux-uploader/coolledux-upload.py", gif_path, "--address", addr, "--width", str(W), "--height", str(H), "--max-frames", "2", "--speed", "1.0", "--quiet", "--force"],
+            [sys.executable, COOLLEDUX_UPLOADER, gif_path, "--address", addr, "--width", str(W), "--height", str(H), "--max-frames", "2", "--speed", "1.0", "--quiet", "--force"],
             capture_output=True, text=True, timeout=35
         )
         led_banner_cfg["last_status"] = "Display cleared (Off)" if res.returncode == 0 else f"Clear err: {(res.stderr or res.stdout or '').strip()[:60]}"
@@ -9917,7 +9918,7 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     subprocess.run(["bluetoothctl", "--timeout", "3", "scan", "on"], capture_output=True, timeout=6)
     res = subprocess.run(
         [
-            sys.executable, "/opt/coolledux-uploader/coolledux-upload.py",
+            sys.executable, COOLLEDUX_UPLOADER,
             gif_path,
             "--address", addr,
             "--width", str(W),
