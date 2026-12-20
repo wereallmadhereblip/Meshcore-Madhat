@@ -9893,13 +9893,11 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     tokens = _tokenize_led_text(text, default_color=body_color)
     spd_val = max(0.2, min(2.0, float(led_banner_cfg.get("speed") or 0.8)))
 
-    # Crisp 8px font fits two razor-sharp stationary rows (y=0 and y=8) on 96x16
     font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     font = ImageFont.truetype(font_path, 8) if os.path.exists(font_path) else ImageFont.load_default()
     sp = max(2, font.getbbox(" ")[2])
-    cursor_w = 4  # Leave 4px room for the typing cursor block
+    cursor_w = 4  # Leave 4px room at the end of every line for the blinking cursor
 
-    # Lay out colored word tokens into wrapped lines (max 90px wide so cursor fits cleanly)
     max_line_w = W - 2 - cursor_w
     lines = []
     cur_line = []
@@ -9930,21 +9928,58 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     if not lines:
         lines = [[(text[:17], body_color)]]
 
-    # Build 2-line pages (max 6 pages) with true character-by-character typewriter animation + cursor
     pages = [lines[i:i + 2] for i in range(0, min(len(lines), 12), 2)]
     frames = []
     durations = []
-    # Slower typewriter speed + longer reading hold (~4.5s-5.5s per completed screen)
     char_ms = max(95, min(320, int(round(135 / spd_val))))
     hold_ms = max(3800, min(8000, int(round(4500 / spd_val))))
 
-    # Count total characters across all pages so total frames stay <= 42 (panel flash limit is 55)
-    total_chars_all = sum(
-        sum(len(w) for row in pg for w, _ in row)
-        for pg in pages
-    )
-    frame_budget = 38
-    char_step = max(1, math.ceil(total_chars_all / frame_budget))
+    # Reserve ~6 blink frames per page so total frames stay <= 42 (panel flash limit is 55)
+    blink_cycles_per_page = max(2, min(4, 10 // max(1, len(pages))))
+    blink_frames_reserved = len(pages) * blink_cycles_per_page * 2
+    total_chars_all = sum(sum(len(w) for row in pg for w, _ in row) for pg in pages)
+    typing_budget = max(12, 40 - blink_frames_reserved)
+    char_step = max(1, math.ceil(total_chars_all / typing_budget))
+
+    def _render_page_state(pg, shown_chars, show_cursor=True):
+        im = Image.new("RGB", (W, H), (0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.fontmode = "1"
+        rem = shown_chars
+        last_x, last_y, last_col = 1, (4 if len(pg) == 1 else 0), body_color
+        line_ends = []
+
+        for row_idx, row in enumerate(pg):
+            if rem <= 0:
+                break
+            y = 4 if len(pg) == 1 else (row_idx * 8)
+            x = 1
+            row_col = body_color
+            for w_idx, (w, col) in enumerate(row):
+                if rem <= 0:
+                    break
+                take = min(len(w), rem)
+                frag = w[:take]
+                d.text((x, y), frag, font=font, fill=col)
+                x += font.getbbox(frag)[2]
+                last_x, last_y, last_col, row_col = x, y, col, col
+                rem -= take
+                if take == len(w) and rem > 0 and w_idx < len(row) - 1:
+                    x += sp
+                    last_x = x
+            line_ends.append((x, y, row_col))
+
+        if show_cursor:
+            # Draw cursor at the end of every completed line and at the active typing position
+            drawn_positions = set()
+            for lx, ly, lcol in line_ends[:-1]:
+                cx = min(W - 4, lx + 1)
+                d.rectangle([cx, ly + 1, cx + 2, ly + 6], fill=lcol)
+                drawn_positions.add((cx, ly))
+            cx = min(W - 4, last_x + 1)
+            if (cx, last_y) not in drawn_positions:
+                d.rectangle([cx, last_y + 1, cx + 2, last_y + 6], fill=last_col)
+        return im
 
     for pg in pages:
         pg_chars = sum(len(w) for row in pg for w, _ in row)
@@ -9952,39 +9987,20 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
         if not steps or steps[-1] != pg_chars:
             steps.append(pg_chars)
 
-        for shown_chars in steps:
-            im = Image.new("RGB", (W, H), (0, 0, 0))
-            d = ImageDraw.Draw(im)
-            d.fontmode = "1"
-            rem = shown_chars
-            last_x, last_y, last_col = 1, (4 if len(pg) == 1 else 0), body_color
-            is_complete = (shown_chars >= pg_chars)
+        # Typing frames (all but final completed character count)
+        for shown_chars in steps[:-1]:
+            frames.append(_render_page_state(pg, shown_chars, show_cursor=True))
+            durations.append(char_ms)
 
-            for row_idx, row in enumerate(pg):
-                if rem <= 0:
-                    break
-                y = 4 if len(pg) == 1 else (row_idx * 8)
-                x = 1
-                for w_idx, (w, col) in enumerate(row):
-                    if rem <= 0:
-                        break
-                    take = min(len(w), rem)
-                    frag = w[:take]
-                    d.text((x, y), frag, font=font, fill=col)
-                    x += font.getbbox(frag)[2]
-                    last_x, last_y, last_col = x, y, col
-                    rem -= take
-                    if take == len(w) and rem > 0 and w_idx < len(row) - 1:
-                        x += sp
-                        last_x = x
-
-            # Draw crisp typewriter cursor block while typing (hide once page completes so text is spotless)
-            if not is_complete:
-                cx = min(W - 4, last_x + 1)
-                d.rectangle([cx, last_y + 1, cx + 2, last_y + 6], fill=last_col)
-
-            frames.append(im)
-            durations.append(hold_ms if is_complete else char_ms)
+        # Completed page: blink cursor ON and OFF at the end of every line across the reading hold
+        half_blink_ms = max(350, int(round(hold_ms / (blink_cycles_per_page * 2))))
+        im_cursor_on = _render_page_state(pg, pg_chars, show_cursor=True)
+        im_cursor_off = _render_page_state(pg, pg_chars, show_cursor=False)
+        for _ in range(blink_cycles_per_page):
+            frames.append(im_cursor_on.copy())
+            durations.append(half_blink_ms)
+            frames.append(im_cursor_off.copy())
+            durations.append(half_blink_ms)
 
     if not loop_forever:
         blk_end = Image.new("RGB", (W, H), (0, 0, 0))
