@@ -10062,8 +10062,8 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     pages = [lines[i:i + 2] for i in range(0, min(len(lines), 12), 2)]
     frames = []
     durations = []
-    char_ms = max(95, min(320, int(round(135 / spd_val))))
-    hold_ms = max(3800, min(8000, int(round(4500 / spd_val))))
+    char_ms = max(130, min(380, int(round(185 / spd_val))))
+    hold_ms = max(5800, min(10000, int(round(4500 / spd_val)) + 2000))
 
     # Reserve ~6 blink frames per page so total frames stay <= 42 (panel flash limit is 55)
     blink_cycles_per_page = max(2, min(4, 10 // max(1, len(pages))))
