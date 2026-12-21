@@ -10066,8 +10066,9 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     char_ms = max(65, min(220, int(round(95 / spd_val))))
     hold_ms = max(5800, min(10000, int(round(4500 / spd_val)) + 2000))
 
-    # Reserve only 4 blink frames for the final page so up to 46 frames are dedicated to 1-by-1 character fluid typing
-    blink_cycles_per_page = 2
+    # Normal ~500ms cursor blink speed across the final page's reading hold
+    half_blink_ms = 500
+    blink_cycles_per_page = max(2, min(6, int(round(hold_ms / (half_blink_ms * 2)))))
     blink_frames_reserved = blink_cycles_per_page * 2
     total_chars_all = sum(sum(len(w) for row in pg for w, _ in row) for pg in pages)
     typing_budget = max(20, 48 - blink_frames_reserved)
@@ -10120,7 +10121,7 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
 
         # Only blink the cursor at the end of the final page; intermediate pages hold cleanly
         if is_last_page:
-            half_blink_ms = max(350, int(round(hold_ms / (blink_cycles_per_page * 2))))
+            half_blink_ms = 500
             im_cursor_on = _render_page_state(pg, pg_chars, show_cursor=True)
             im_cursor_off = _render_page_state(pg, pg_chars, show_cursor=False)
             for _ in range(blink_cycles_per_page):
