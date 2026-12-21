@@ -10062,14 +10062,15 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     pages = [lines[i:i + 2] for i in range(0, min(len(lines), 12), 2)]
     frames = []
     durations = []
-    char_ms = max(130, min(380, int(round(185 / spd_val))))
+    # Smooth 1-char-at-a-time cadence (~95ms/char at 1.0x) + long reading hold per page
+    char_ms = max(65, min(220, int(round(95 / spd_val))))
     hold_ms = max(5800, min(10000, int(round(4500 / spd_val)) + 2000))
 
-    # Reserve ~6 blink frames per page so total frames stay <= 42 (panel flash limit is 55)
-    blink_cycles_per_page = max(2, min(4, 10 // max(1, len(pages))))
-    blink_frames_reserved = len(pages) * blink_cycles_per_page * 2
+    # Reserve only 4 blink frames for the final page so up to 46 frames are dedicated to 1-by-1 character fluid typing
+    blink_cycles_per_page = 2
+    blink_frames_reserved = blink_cycles_per_page * 2
     total_chars_all = sum(sum(len(w) for row in pg for w, _ in row) for pg in pages)
-    typing_budget = max(12, 40 - blink_frames_reserved)
+    typing_budget = max(20, 48 - blink_frames_reserved)
     char_step = max(1, math.ceil(total_chars_all / typing_budget))
 
     def _render_page_state(pg, shown_chars, show_cursor=True):
