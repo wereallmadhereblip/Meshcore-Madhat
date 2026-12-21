@@ -9959,36 +9959,131 @@ _LED_5X7_GLYPHS = {
     "~": ("00000", "01001", "10110", "00000", "00000", "00000", "00000"),
 }
 
+_LED_EMOJI_PALETTE = {
+    "Y": (250, 204, 21),
+    "R": (248, 113, 113),
+    "B": (59, 130, 246),
+    "G": (74, 222, 128),
+    "C": (56, 189, 248),
+    "W": (248, 250, 252),
+    "O": (251, 146, 60),
+    "P": (192, 132, 252),
+}
+
+_LED_COLOR_SPRITES = {
+    "🤖": ("..C....", ".CCCCC.", "CWCCCWC", "CCCCCCC", "CWWWWWC", ".CCCCC.", "..C.C.."),
+    "🛸": ("...C...", "..CCC..", ".WWWWW.", "CCCCCCC", ".P.P.P.", ".......", "......."),
+    "☀": ("Y..Y..Y", ".YYYYY.", "YYYYYYY", ".YYYYY.", "Y..Y..Y", ".......", "......."),
+    "🌤": ("Y.Y....", ".YYY...", "YYWWWW.", ".WWWWWW", "WWWWWWW", ".......", "......."),
+    "☁": (".......", "..WWW..", ".WWWWW.", "WWWWWWW", "WWWWWWW", ".......", "......."),
+    "🌧": ("..WWW..", ".WWWWW.", "WWWWWWW", ".C.C.C.", "C.C.C..", ".......", "......."),
+    "❄": ("C..C..C", ".C.C.C.", "..CCC..", "CCCCCCC", "..CCC..", ".C.C.C.", "C..C..C"),
+    "⚡": ("...YY..", "..YY...", ".YYYY..", "...YY..", "..YY...", ".Y.....", "......."),
+    "🔥": ("...R...", "..ROR..", ".ROOOR.", "ROOYYOR", "ROYYYOR", ".ROOOR.", "..RRR.."),
+    "❤": (".RR.RR.", "RRRRRRR", "RRRRRRR", ".RRRRR.", "..RRR..", "...R...", "......."),
+    "👍": ("...C...", "...CC..", ".CCCCC.", "WCCCCC.", "WCCCCC.", "WCCCCC.", ".CCCCC."),
+    "✅": ("......G", ".....GG", "G...GG.", "GG.GG..", ".GGG...", "..G....", "......."),
+    "❌": ("R.....R", ".R...R.", "..R.R..", "...R...", "..R.R..", ".R...R.", "R.....R"),
+    "📡": ("....CC.", "...C..C", "..C.CC.", ".C.....", "CCC....", "CCC....", "......."),
+    "🔋": (".GGGGG.", "GGGGGGG", "GYYYYYG", "GGGGGGG", "GGGGGGG", "GGGGGGG", "......."),
+    "🎉": ("Y....R.", ".Y..C..", "..OO...", ".OOOO..", "OOOOO..", "OOOO...", "......."),
+    "😀": (".YYYYY.", "YYYYYYY", "YY.Y.YY", "YYYYYYY", "Y.YYY.Y", "YY...YY", ".YYYYY."),
+    "😂": (".YYYYY.", "YYYYYYY", "C.Y.Y.C", "YYYYYYY", "YWWWWWY", "YYWWWYY", ".YYYYY."),
+    "👋": ("..Y.Y..", ".YYYYY.", "YYYYYYY", "YYYYYYY", ".YYYYY.", "..YYY..", "......."),
+    "⚠": ("...Y...", "..YYY..", "..Y.Y..", ".YYYYY.", ".YY.YY.", "YYYYYYY", "......."),
+    "📍": ("..RRR..", ".RRRRR.", ".RRWRR.", ".RRRRR.", "..RRR..", "...R...", "...R..."),
+    "🏠": ("...R...", "..RRR..", ".RRRRR.", "RRRRRRR", ".WWCWW.", ".WWCWW.", ".WWWWW."),
+    "🌙": ("..YYY..", ".YYYY..", "YYYY...", "YYYY...", "YYYY...", ".YYYY..", "..YYY.."),
+    "💨": ("..CCC..", ".....C.", ".CCCCC.", "......C", "...CCC.", ".......", "......."),
+    "💧": ("...C...", "..CCC..", ".CCCCC.", "CCCCCCC", "CCCCCCC", ".CCCCC.", "..CCC.."),
+    "🌡": ("..WWW..", "..WRW..", "..WRW..", "..WRW..", ".WRRRW.", ".RRRRR.", "..RRR.."),
+    "🇺🇸": ("BBRRRRR", "BBWWWWW", "BBRRRRR", "WWWWWWW", "RRRRRRR", ".......", "......."),
+}
+
+def _led_normalize_units(s: str) -> list[str]:
+    import unicodedata
+    units = []
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if ch in ("\ufe0f", "\ufe0e", "\u200d"):
+            i += 1
+            continue
+        # Regional indicator flag pairs (e.g. US flag)
+        if 0x1F1E6 <= ord(ch) <= 0x1F1FF and i + 1 < len(s) and 0x1F1E6 <= ord(s[i + 1]) <= 0x1F1FF:
+            pair = s[i:i + 2]
+            units.append(pair if pair in _LED_COLOR_SPRITES else "[FLAG]")
+            i += 2
+            continue
+        if ch in _LED_5X7_GLYPHS or ch in _LED_COLOR_SPRITES:
+            units.append(ch)
+            i += 1
+            continue
+        if ord(ch) > 127:
+            name = unicodedata.name(ch, "").lower()
+            short = name.split()[-1][:8] if name else "*"
+            units.append(f"[{short}]" if short != "*" else "*")
+            i += 1
+            continue
+        units.append(ch)
+        i += 1
+    return units
+
 def _led_pixel_text_width(s: str, fallback_font) -> int:
     if not s:
         return 0
+    units = _led_normalize_units(s)
     w = 0
-    for idx, ch in enumerate(s):
-        g = _LED_5X7_GLYPHS.get(ch)
-        if g is not None:
-            w += len(g[0])
+    for idx, u in enumerate(units):
+        if u in _LED_COLOR_SPRITES:
+            w += len(_LED_COLOR_SPRITES[u][0])
+        elif len(u) == 1 and u in _LED_5X7_GLYPHS:
+            w += len(_LED_5X7_GLYPHS[u][0])
         else:
-            w += max(4, fallback_font.getbbox(ch)[2])
-        if idx < len(s) - 1:
+            for c_i, ch in enumerate(u):
+                g = _LED_5X7_GLYPHS.get(ch)
+                w += len(g[0]) if g is not None else 4
+                if c_i < len(u) - 1:
+                    w += 1
+        if idx < len(units) - 1:
             w += 1
     return w
 
 def _led_draw_pixel_text(draw, xy, s: str, fill, fallback_font) -> int:
     x, y = xy
     start_x = x
-    for idx, ch in enumerate(s):
-        g = _LED_5X7_GLYPHS.get(ch)
-        if g is not None:
-            gw = len(g[0])
+    units = _led_normalize_units(s)
+    for idx, u in enumerate(units):
+        if u in _LED_COLOR_SPRITES:
+            spr = _LED_COLOR_SPRITES[u]
+            for ry, row in enumerate(spr):
+                for rx, code in enumerate(row):
+                    col = _LED_EMOJI_PALETTE.get(code)
+                    if col is not None:
+                        draw.point((x + rx, y + ry), fill=col)
+            x += len(spr[0])
+        elif len(u) == 1 and u in _LED_5X7_GLYPHS:
+            g = _LED_5X7_GLYPHS[u]
             for ry, row in enumerate(g):
                 for rx, bit in enumerate(row):
                     if bit == "1":
                         draw.point((x + rx, y + ry), fill=fill)
-            x += gw
+            x += len(g[0])
         else:
-            draw.text((x, y - 1), ch, font=fallback_font, fill=fill)
-            x += max(4, fallback_font.getbbox(ch)[2])
-        if idx < len(s) - 1:
+            for c_i, ch in enumerate(u):
+                g = _LED_5X7_GLYPHS.get(ch)
+                if g is not None:
+                    for ry, row in enumerate(g):
+                        for rx, bit in enumerate(row):
+                            if bit == "1":
+                                draw.point((x + rx, y + ry), fill=fill)
+                    x += len(g[0])
+                else:
+                    draw.rectangle([x, y + 1, x + 2, y + 5], outline=fill)
+                    x += 3
+                if c_i < len(u) - 1:
+                    x += 1
+        if idx < len(units) - 1:
             x += 1
     return x - start_x
 
