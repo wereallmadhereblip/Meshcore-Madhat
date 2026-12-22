@@ -3291,68 +3291,26 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
             cmd_kind="ping",
         )
         return SingleMessage(q)
-    if cmd == "test" or cmd.startswith("test "):
-        q = await _snark_quip(
-            f"{sender_label} ran a radio signal test. Write ONE short witty, unique confirmation (under 14 words) without any numbers. Vary your angle every time and never use the word enthusiasm.",
-            [
-                "Signal survived the trip through the trees intact.",
-                "RF check passed; your antenna earns a passing grade today.",
-                "Packet arrived in one piece, against all atmospheric odds.",
-                "Transmission verified—your radio is officially louder than static.",
-                "Test copy solid; the airwaves cooperated for once.",
-                "Decoded cleanly on the first try, no carrier pigeons harmed.",
-                "Propagation gods smiled upon your packet just now.",
-                "Loud, clear, and logged in the permanent RF ledger.",
-                "Your signal cut through the noise floor like a warm knife.",
-                "Diagnostic check complete—hardware appears alarmingly functional.",
-                "Confirmed copy; your electrons found the right frequency.",
-                "Radio check acknowledged; zero packets lost in transit.",
-                "Clean modulation detected—gold star for your transceiver.",
-                "Message received intact; your coax isn't leaking today.",
-                "Airwaves tested and found suspiciously cooperative.",
-                "Signal locked in; consider your setup officially validated.",
-            ],
-            cmd_kind="test",
-        )
-        suffix = f" ({hops} hops | SNR {snr} | {now_str})"
-        bot_prefix = f"{bot_settings.get('name', 'Nerd Room')}: @[{sender_label}] "
-        budget = max(24, 126 - len((bot_prefix + suffix).encode("utf-8")))
-        if len(q.encode("utf-8")) > budget:
-            q = q[:budget - 1].rsplit(" ", 1)[0].rstrip(".,;:!?-") + "."
-        return SingleMessage(f"{q}{suffix}")
-    if cmd == "path":
-        formatted = []
+    if cmd == "path" or cmd == "test" or cmd.startswith("test "):
+        if hops == 0 or not hex_hops:
+            return SingleMessage(f"@[{sender_label}]\nDirect (0 hops | SNR {snr})")
+        # Fit all hops cleanly inside at most 2 MeshCore packets (~215 bytes total)
+        max_total_bytes = 212
+        header = f"@[{sender_label}]"
+        raw_entries = []
         for hx in hex_hops:
-            rname = repeater_name_for_hash(hx)
-            formatted.append(f"{hx} ({rname})" if rname else f"{hx} (Unknown Repeater)")
-        route = " -> ".join(formatted) if formatted else "Direct"
-        q = await _snark_quip(
-            f"{sender_label} requested their repeater path trace ({hops} hops: {route}). Write ONE short, witty 6-to-12-word intro in your active character personality for this repeater route. Never use the word enthusiasm.",
-            [
-                "Here is the exact trail of repeaters your packet just visited:",
-                "Routing receipts, freshly pulled from the RF ledger:",
-                "Every tower that had to relay your signal just now:",
-                "Trace complete—here is who carried your packet over:",
-                "Flight log for your radio wave's journey across town:",
-                "Hop-by-hop itinerary from your antenna to mine:",
-                "RF paper trail uncovered—behold your repeater path:",
-                "Roll call of every repeater that bounced your packet:",
-            ],
-            cmd_kind="path",
-        )
-        hop_word = "hop" if hops == 1 else "hops"
-        byte_len = max((len(h) // 2 for h in hex_hops), default=1)
-        hop_bits = f"{byte_len}-byte"
-        _sinfo = getattr(meshcore_instance, "self_info", None) if meshcore_instance else None
-        _bmac = (app_state.get("ble_mac") or "").strip()
-        bot_lbl = (
-            (_sinfo.get("name") if isinstance(_sinfo, dict) else None)
-            or app_config.get("known_device_names", {}).get(_bmac)
-            or bot_settings.get("name", "Node")
-        )
-        if hops == 0:
-            return f"{q} (0 hops) Direct -> {bot_lbl}"
-        return f"{q} ({hops} {hop_word}, {hop_bits}): {route} -> {bot_lbl}" 
+            rname = (repeater_name_for_hash(hx) or "Unknown").strip()
+            raw_entries.append((hx, rname))
+        # Trim individual repeater names if a very long 8-12 hop route would exceed 2 packets
+        name_cap = 26
+        while name_cap >= 8:
+            lines = [header] + [f"{hx}: {rn[:name_cap]}" for hx, rn in raw_entries]
+            candidate = "\n".join(lines)
+            if len(candidate.encode("utf-8")) <= max_total_bytes:
+                return candidate
+            name_cap -= 2
+        lines = [header] + [f"{hx}: {rn[:8]}" for hx, rn in raw_entries]
+        return "\n".join(lines) 
     return None
 
 
@@ -4041,7 +3999,7 @@ async def handle_incoming_channel_message(event):
     reply_parts = split_reply_into_messages(
         reply,
         prefix="" if is_probe else f"{bot_settings['name']}: ",
-        max_parts=current_reply_packet_limit(),
+        max_parts=min(2, current_reply_packet_limit()) if is_probe else current_reply_packet_limit(),
     )
 
     async with paced_hardware_lock():
