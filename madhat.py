@@ -10083,8 +10083,6 @@ _LED_COLOR_SPRITES = {
     "☕": ("..W.W..", ".......", "CCCCCC.", "CCCCCCW", "CCCCCC.", ".CCCC..", "......."),
     "🍺": (".WWWWW.", ".YYYYYC", ".YYYYYC", ".YYYYYC", ".YYYYY.", ".......", "......."),
     "🍕": ("...Y...", "..YYY..", ".YRYRY.", "YYYYYYY", "OOOOOOO", ".......", "......."),
-    "🇺🇸": ("BBRRRRR", "BBWWWWW", "BBRRRRR", "WWWWWWW", "RRRRRRR", ".......", "......."),
-    "🇨🇦": ("RRWWWRR", "RRWRWRR", "RRWWWRR", "RRWRWRR", "RRWWWRR", ".......", "......."),
 }
 
 def _led_normalize_units(s: str) -> list[str]:
@@ -10096,10 +10094,11 @@ def _led_normalize_units(s: str) -> list[str]:
         if ch in ("\ufe0f", "\ufe0e", "\u200d"):
             i += 1
             continue
-        # Regional indicator flag pairs (e.g. US flag)
+        # Convert regional indicator flag pairs back to plain 2-letter text (e.g. 🇺🇸 -> US) so words like "us" never render as flags
         if 0x1F1E6 <= ord(ch) <= 0x1F1FF and i + 1 < len(s) and 0x1F1E6 <= ord(s[i + 1]) <= 0x1F1FF:
-            pair = s[i:i + 2]
-            units.append(pair if pair in _LED_COLOR_SPRITES else "[FLAG]")
+            c1 = chr(ord("A") + (ord(ch) - 0x1F1E6))
+            c2 = chr(ord("A") + (ord(s[i + 1]) - 0x1F1E6))
+            units.extend([c1, c2])
             i += 2
             continue
         if ch in _LED_5X7_GLYPHS or ch in _LED_COLOR_SPRITES:
