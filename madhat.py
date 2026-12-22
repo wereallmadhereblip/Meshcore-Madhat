@@ -10207,7 +10207,7 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
     durations = []
     # Smooth 1-char-at-a-time cadence (~95ms/char at 1.0x) + long reading hold per page
     char_ms = max(65, min(220, int(round(95 / spd_val))))
-    hold_ms = max(5800, min(10000, int(round(4500 / spd_val)) + 2000))
+    hold_ms = max(7800, min(12000, int(round(4500 / spd_val)) + 4000))
 
     # Normal ~500ms cursor blink speed across the final page's reading hold
     half_blink_ms = 500
