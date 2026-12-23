@@ -5039,7 +5039,6 @@ async def connect_hardware():
 
             meshcore_instance.commands.get_msg = locked_get_msg
 
-            await meshcore_instance.start_auto_message_fetching()
             meshcore_instance.set_decrypt_channel_logs(True)
             async def handle_cli_reply(event):
                 packet = event.payload or {}
@@ -5058,6 +5057,7 @@ async def connect_hardware():
                 EventType.CHANNEL_MSG_RECV,
                 handle_incoming_channel_message,
             )
+            await meshcore_instance.start_auto_message_fetching()
             meshcore_instance.subscribe(EventType.NEW_CONTACT, handle_new_contact)
             meshcore_instance.subscribe(EventType.ADVERTISEMENT, handle_advertisement)
             for _ev_name in ("PATH_UPDATE", "ADVERT_PATH", "DISCOVER_RESPONSE", "RX_LOG_DATA", "RAW_DATA"):
