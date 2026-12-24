@@ -3295,16 +3295,29 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
         )
         return SingleMessage(q)
     if cmd == "path" or cmd == "test" or cmd.startswith("test "):
+        q = await _snark_quip(
+            f"{sender_label} ran a radio {cmd.split()[0]} trace ({hops} hops). Write ONE super-short 5-to-9-word witty line in your active character personality without any numbers or emojis. Never use the word enthusiasm.",
+            [
+                "Trace logged—here is your RF path:",
+                "Signal survived; routing receipts below:",
+                "Hop trail pulled from the RF ledger:",
+                "Radio check confirmed; repeater path below:",
+                "Your electrons took the scenic route:",
+                "Packet decoded intact; trail below:",
+            ],
+            cmd_kind="path",
+        )
+        if len(q.encode("utf-8")) > 54:
+            q = q[:53].rsplit(" ", 1)[0].rstrip(".,;:!?-") + "."
+        header = f"@[{sender_label}] {q}"
         if hops == 0 or not hex_hops:
-            return SingleMessage(f"@[{sender_label}]\nDirect (0 hops | SNR {snr})")
-        # Fit all hops cleanly inside at most 2 MeshCore packets (~215 bytes total)
+            return SingleMessage(f"{header}\nDirect (0 hops | SNR {snr})")
+        # Fit personality header + all hops cleanly inside at most 2 MeshCore packets (~212 bytes total)
         max_total_bytes = 212
-        header = f"@[{sender_label}]"
         raw_entries = []
         for hx in hex_hops:
             rname = (repeater_name_for_hash(hx) or "Unknown").strip()
             raw_entries.append((hx, rname))
-        # Trim individual repeater names if a very long 8-12 hop route would exceed 2 packets
         name_cap = 26
         while name_cap >= 8:
             lines = [header] + [f"{hx}: {rn[:name_cap]}" for hx, rn in raw_entries]
@@ -3874,7 +3887,8 @@ async def handle_incoming_message(event):
     if not _is_bot_reply_allowed("room" if _is_room else "node", resolved_sender):
         return
     _dm_sid = f"{resolved_sender}:{room_sender}" if room_sender else sender
-    reply = None if str(_dm_sid).lower() in PENDING_PERSONALITY_MENU else await handle_mesh_probe(query_text, str(sender), packet, info)
+    _probe_sender = room_sender if (_is_room and room_sender) else str(sender)
+    reply = None if str(_dm_sid).lower() in PENDING_PERSONALITY_MENU else await handle_mesh_probe(query_text, _probe_sender, packet, info)
     if reply is None:
         reply = await generate_ai_response(_dm_sid, query_text)
     if _is_room and room_sender and reply:
@@ -3884,7 +3898,8 @@ async def handle_incoming_message(event):
         elif not str(reply).startswith(f"@[{room_sender}]"):
             reply = f"@[{room_sender}] {reply}"
     log_to_dash(f"AI reply: {reply}")
-    dm_limit = max(6, current_reply_packet_limit()) if text.strip().lower().startswith('/help') else current_reply_packet_limit()
+    _is_dm_probe = query_text.strip().lower() in ("ping", "test", "path") or query_text.strip().lower().startswith(("ping ", "test "))
+    dm_limit = 2 if _is_dm_probe else (max(6, current_reply_packet_limit()) if text.strip().lower().startswith('/help') else current_reply_packet_limit())
     reply_parts = split_reply_into_messages(reply, max_parts=dm_limit)
 
     async with paced_hardware_lock():
