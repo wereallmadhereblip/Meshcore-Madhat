@@ -7666,7 +7666,16 @@ function submitBLEPin(){let pin=document.getElementById('ble-pin-input').value.t
 document.addEventListener('DOMContentLoaded',()=>{document.getElementById('ble-pin-input')?.addEventListener('keypress',(e)=>{if(e.key==='Enter')submitBLEPin()})})
 async function disconnect(){await fetch('/api/disconnect',{method:'POST'});await status();await peers()}
 async function clearDevice(){if(!confirm('Clear the stored Bluetooth device and disable auto-connect?'))return;try{let response=await fetch('/api/clear-device',{method:'POST'}),data=await response.json();if(!response.ok){alert(data.error||'Failed to clear device');return}alert('Bluetooth device cleared. Use Scan to find and select a new device.');document.getElementById('ble_mac').value='';await status()}catch(error){alert('Error: '+error.message)}}
-const MESHCORE_EMOJIS=['😊','😂','🤣','😉','😎','🤔','🫡','😮','😅','🥳','😴','🤯','👍','👎','👋','🙌','👏','🤝','🙏','✌️','🤙','💪','👀','🧠','📡','📻','📶','🛰️','🔋','🪫','⚡','🔌','💡','🔦','🧭','📍','🗺️','🏔️','🏕️','🌲','☀️','⛅','🌦️','🌧️','⛈️','❄️','🌬️','🌊','🔥','🚨','⚠️','🛑','✅','❌','❓','❗','🛠️','🔧','⚙️','🤖','🚗','🚙','🏠','🎉'];
+const MESHCORE_EMOJIS=[
+  '😀','😄','😁','😆','😅','🤣','😂','🙂','🙃','😉','😊','😇','🥰','😍','🤩','😘','😋','😛','😜','🤪','😝','🤑','🤗','🤭','🤫','🤔','🫡','🤐','🤨','😐','😑','😶','😏','😒','🙄','😬','😮‍💨','🤥','😌','😔','😪','🤤','😴','😷','🤒','🤕','🤢','🤮','🤧','🥵','🥶','🥴','😵','🤯','🤠','🥳','🥸','😎','🤓','🧐','😕','😟','🙁','☹️','😮','😯','😲','😳','🥺','😦','😧','😨','😰','😥','😢','😭','😱','😖','😣','😞','😓','😩','😫','🥱','😤','😡','😠','🤬','😈','💀','☠️','💩','🤡','👻','👽','👾','🤖',
+  '👋','🤚','🖐️','✋','🖖','👌','🤌','🤏','✌️','🤞','🫰','🤟','🤘','🤙','👈','👉','👆','👇','☝️','👍','👎','✊','👊','🤛','🤜','👏','🙌','🫶','👐','🤲','🤝','🙏','💪','🦾','🧠','👀','👁️',
+  '❤️','🧡','💛','💚','💙','💜','🖤','🤍','🤎','💔','❣️','💕','💞','💓','💗','💖','💘','💝','🔥','✨','🌟','⭐','💫','💥','💢','💦','💨','💤',
+  '📡','📻','📶','🛰️','🔋','🪫','⚡','🔌','💡','🔦','🕯️','🧭','📍','📌','🗺️','🏔️','⛰️','🌋','🏕️','🏖️','🏜️','🏝️','🏞️','🌲','🌳','🌴','🌵','☘️','🍀','🍁','🍂','🍃','🌾','🌻','🌹','🌺',
+  '☀️','🌤️','⛅','🌥️','☁️','🌦️','🌧️','⛈️','🌩️','🌨️','❄️','☃️','🌬️','🌪️','🌫️','🌈','🌊','💧','☔',
+  '☕','🍵','🥤','🍺','🍻','🥂','🍷','🥃','🍕','🍔','🍟','🌭','🌮','🌯','🍿','🍩','🍪','🎂','🍰','🍫','🍎','🍉','🍓','🍌','🥑',
+  '🚗','🚕','🚙','🚌','🚎','🏎️','🚓','🚑','🚒','🚐','🛻','🚚','🚛','🚜','🏍️','🚲','🛴','🚂','✈️','🚁','🚀','🛸','⛵','🚤','🏠','🏡','🏢','🏥','🗼','🗽',
+  '🚨','⚠️','🛑','⛔','🚫','✅','☑️','✔️','❌','❎','❓','❔','❕','❗','💯','🔔','🔕','📣','📢','🔒','🔓','🔑','🔨','🪓','🛠️','🔧','🪛','🔩','⚙️','🔗','🧲','🧪','🩺','🩹','💊','🎯','🏆','🥇','🎉','🎊','🎵','🎶','🇺🇸'
+];
 function toggleMeshEmojiPicker(btn,inputId){
   let existing=document.getElementById('mc-emoji-popover');
   if(existing){let same=existing.dataset.target===inputId;existing.remove();if(same)return;}
@@ -7691,7 +7700,7 @@ function toggleMeshEmojiPicker(btn,inputId){
   });
   document.body.appendChild(pop);
   let r=btn.getBoundingClientRect();
-  pop.style.left=Math.max(8,Math.min(window.innerWidth-244,r.left))+'px';
+  pop.style.left=Math.max(8,Math.min(window.innerWidth-320,r.left))+'px';
   pop.style.top=Math.max(8,r.top-pop.offsetHeight-8)+'px';
   setTimeout(()=>{document.addEventListener('click',function onDoc(ev){if(!pop.contains(ev.target)&&ev.target!==btn){pop.remove();document.removeEventListener('click',onDoc);}});},0);
 }
