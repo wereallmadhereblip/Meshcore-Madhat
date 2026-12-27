@@ -1013,6 +1013,18 @@ def add_chat_message(target_type, target, direction, text, info=None):
     chat_history[key].append(message)
     chat_history[key] = chat_history[key][-100:]
     save_chat_store()
+    if direction == "outgoing":
+        try:
+            if target_type == "channel":
+                _ch_entry = next((v for k, v in (app_state.get("channels") or {}).items() if str(k) == str(target)), None)
+                _ch_label = display_name(str(target), _ch_entry) if _ch_entry is not None else f"#{target}"
+                queue_led_banner(f"[{_ch_label}] You: {text}", kind="channel")
+            else:
+                _nd_entry = find_contact_entry(str(target))
+                _nd_label = display_name(str(target), _nd_entry) if _nd_entry is not None else str(target)[:8]
+                queue_led_banner(f"You -> {_nd_label}: {text}", kind="dm")
+        except Exception:
+            pass
     if direction == "incoming":
         app_state["incoming_message_count"] += 1
 
