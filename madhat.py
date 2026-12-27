@@ -10885,12 +10885,16 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
         gif_path = "/tmp/madhat_led_live.gif"
         blk = Image.new("RGB", (W, H), (0, 0, 0))
         blk.save(gif_path, save_all=True, append_images=[blk.copy()], duration=500, loop=0)
-        subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
-        subprocess.run(["bluetoothctl", "--timeout", "3", "scan", "on"], capture_output=True, timeout=6)
-        res = subprocess.run(
-            [sys.executable, COOLLEDUX_UPLOADER, gif_path, "--address", addr, "--width", str(W), "--height", str(H), "--max-frames", "2", "--speed", "1.0", "--quiet", "--force"],
-            capture_output=True, text=True, timeout=35
-        )
+        res = None
+        for _attempt in range(3):
+            subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=4)
+            res = subprocess.run(
+                [sys.executable, COOLLEDUX_UPLOADER, gif_path, "--address", addr, "--width", str(W), "--height", str(H), "--max-frames", "2", "--speed", "1.0", "--quiet", "--force"],
+                capture_output=True, text=True, timeout=35
+            )
+            if res.returncode == 0:
+                break
+            time.sleep(2.0)
         led_banner_cfg["last_status"] = "Display cleared (Off)" if res.returncode == 0 else f"Clear err: {(res.stderr or res.stdout or '').strip()[:60]}"
         return
 
@@ -11027,21 +11031,25 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
 
     gif_path = "/tmp/madhat_led_live.gif"
     frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=durations, loop=0)
-    subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=5)
-    subprocess.run(["bluetoothctl", "--timeout", "3", "scan", "on"], capture_output=True, timeout=6)
-    res = subprocess.run(
-        [
-            sys.executable, COOLLEDUX_UPLOADER,
-            gif_path,
-            "--address", addr,
-            "--width", str(W),
-            "--height", str(H),
-            "--max-frames", str(len(frames)),
-            "--speed", "1.0",
-            "--quiet", "--force"
-        ],
-        capture_output=True, text=True, timeout=45
-    )
+    res = None
+    for _attempt in range(3):
+        subprocess.run(["bluetoothctl", "disconnect", addr], capture_output=True, timeout=4)
+        res = subprocess.run(
+            [
+                sys.executable, COOLLEDUX_UPLOADER,
+                gif_path,
+                "--address", addr,
+                "--width", str(W),
+                "--height", str(H),
+                "--max-frames", str(len(frames)),
+                "--speed", "1.0",
+                "--quiet", "--force"
+            ],
+            capture_output=True, text=True, timeout=45
+        )
+        if res.returncode == 0:
+            break
+        time.sleep(2.0)
     if res.returncode == 0:
         led_banner_cfg["last_sent"] = text
         led_banner_cfg["last_status"] = f"Displayed at {time.strftime('%I:%M:%S %p')}"
@@ -11049,6 +11057,8 @@ def _render_and_upload_led(text: str, kind: str, color_name: str, loop_forever: 
         led_banner_cfg["last_status"] = f"Upload err: {(res.stderr or res.stdout or '').strip()[:80]}"
 
 def _led_banner_worker():
+    time.sleep(3.0)
+    queue_led_banner("__BLANK__", kind="blank")
     while True:
         item = None
         with _led_lock:
