@@ -10571,7 +10571,8 @@ def _led_normalize_units(s: str) -> list[str]:
     i = 0
     while i < len(s):
         ch = s[i]
-        if ch in ("\ufe0f", "\ufe0e", "\u200d"):
+        cp = ord(ch)
+        if cp in (0x200D, 0x200C, 0x20E3) or 0xFE00 <= cp <= 0xFE0F or 0xE0100 <= cp <= 0xE01EF or 0x1F3FB <= cp <= 0x1F3FF:
             i += 1
             continue
         # Convert regional indicator flag pairs back to plain 2-letter text (e.g. 🇺🇸 -> US) so words like "us" never render as flags
@@ -10587,6 +10588,9 @@ def _led_normalize_units(s: str) -> list[str]:
             continue
         if ord(ch) > 127:
             name = unicodedata.name(ch, "").lower()
+            if any(w in name for w in ("selector", "modifier", "joiner", "tag ")):
+                i += 1
+                continue
             short = name.split()[-1][:8] if name else "*"
             units.append(f"[{short}]" if short != "*" else "*")
             i += 1
