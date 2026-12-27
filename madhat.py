@@ -1015,14 +1015,15 @@ def add_chat_message(target_type, target, direction, text, info=None):
     save_chat_store()
     if direction == "outgoing":
         try:
+            _, _self_name, _, _ = _resolve_gateway_meta()
             if target_type == "channel":
                 _ch_entry = next((v for k, v in (app_state.get("channels") or {}).items() if str(k) == str(target)), None)
                 _ch_label = display_name(str(target), _ch_entry) if _ch_entry is not None else f"#{target}"
-                queue_led_banner(f"[{_ch_label}] You: {text}", kind="channel")
+                queue_led_banner(f"[{_ch_label}] {_self_name}: {text}", kind="channel")
             else:
                 _nd_entry = find_contact_entry(str(target))
                 _nd_label = display_name(str(target), _nd_entry) if _nd_entry is not None else str(target)[:8]
-                queue_led_banner(f"You -> {_nd_label}: {text}", kind="dm")
+                queue_led_banner(f"{_self_name} -> {_nd_label}: {text}", kind="dm")
         except Exception:
             pass
     if direction == "incoming":
@@ -7702,6 +7703,9 @@ async function sendMessage(event,type,messageId,historyId){
   if(type==='node'&&isRepeaterNode(selected)){input.disabled=true;document.getElementById('node-send').disabled=true;return}
   let message=input.value.trim();
   if(!message)return;
+  if(!message.startsWith('/')&&!/^https?:\/\//i.test(message)){
+    message=message.replace(/^([^a-zA-Z]*)([a-z])/,(_,pre,ch)=>pre+ch.toUpperCase());
+  }
   let send=document.getElementById(type==='node'?'node-send':'channel-send'),box=document.getElementById(historyId),item=document.createElement('div'),bubble=document.createElement('div'),body=document.createElement('div'),caption=document.createElement('div'),status=document.createElement('span'),time=document.createElement('span');
   let pKey=type+':'+selected,pId=String(Date.now())+'-'+Math.random().toString(36).slice(2,6),nowStr=fmtTime(new Date());
   item.className='chat-message outgoing';bubble.className='chat-bubble';body.className='chat-message-body';body.textContent=message;bubble.append(body);caption.className='chat-caption';status.className='chat-status';status.textContent='Sending...';time.className='chat-time';time.textContent=nowStr;caption.append(status,time);item.append(bubble,caption);box.appendChild(item);box.scrollTop=box.scrollHeight;
