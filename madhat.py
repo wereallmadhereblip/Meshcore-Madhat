@@ -10745,6 +10745,11 @@ _LED_COLOR_SPRITES = {
     "📌": ("..RRR..", ".RRRRR.", "..RRR..", "...W...", "...W...", ".......", "......."),
     "🎵": ("...CC..", "...C.C.", "...C...", ".CCC...", "CCC....", ".......", "......."),
     "🎶": (".CC.CC.", ".C.C.C.", ".C..C..", "CC.CC..", ".......", ".......", "......."),
+    "🐷": ("P.....P", "PP...PP", ".PPPPP.", "PP.P.PP", "PPRRRPP", ".PPRPP.", "......."),
+    "🐖": ("P......", ".PPPPP.", "PPPPPPP", "PPPPPP.", ".P...P.", ".P...P.", "......."),
+    "🐮": ("Y.....Y", "WW...WW", "WWWWWWW", "WW.W.WW", ".PPPPP.", "..PPP..", "......."),
+    "🐄": ("Y.....Y", "WW...WW", "WWWWWWW", "W.WWW.W", ".PPPPP.", "..PPP..", "......."),
+    "🐸": (".GG.GG.", ".GWGWG.", "GGGGGGG", "G.GGG.G", ".GGGGG.", ".......", "......."),
 }
 
 def _led_auto_emoji_sprite(ch: str, name: str) -> tuple[str, ...]:
