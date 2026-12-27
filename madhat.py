@@ -7872,6 +7872,7 @@ function renderFnb58All(){
   document.getElementById('fnb58-wk-total').textContent=periodWh.toFixed(2)+' Wh';
   document.getElementById('fnb58-wk-avg').textContent='Avg '+(periodWh/nonZeroDays).toFixed(2)+' Wh/day';
 
+  bindFnb58CanvasInspect();
   drawMainEnergyChart(buckets,samples,startDt.getTime()/1000,endDt.getTime()/1000);
   drawSocTimelineChart(buckets,samples,startDt.getTime()/1000,endDt.getTime()/1000);
   drawComparativeChart(allDays);
@@ -7914,6 +7915,25 @@ function drawMainEnergyChart(buckets,samples,t0,t1){
         if(idx===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
       });
       ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
+      if(_fnb58HoverRatio!==null){
+        const targetTs=t0+_fnb58HoverRatio*(t1-t0);
+        let best=pts[0],bestDiff=Math.abs(pts[0].ts-targetTs);
+        pts.forEach(s=>{const d=Math.abs(s.ts-targetTs);if(d<bestDiff){best=s;bestDiff=d;}});
+        const hx=pad.l+((best.ts-t0)/(t1-t0))*cw;
+        const hy=pad.t+ch-(Math.min(maxW,Number(best.w||0))/maxW)*ch;
+        ctx.strokeStyle='rgba(255,255,255,0.45)';ctx.setLineDash([3,3]);
+        ctx.beginPath();ctx.moveTo(hx,pad.t);ctx.lineTo(hx,pad.t+ch);ctx.stroke();ctx.setLineDash([]);
+        ctx.fillStyle='#34d399';ctx.beginPath();ctx.arc(hx,hy,4,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle='#06101c';ctx.lineWidth=1.5;ctx.stroke();ctx.lineWidth=1;
+        const dtStr=new Date(best.ts*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+        const lbl=`${dtStr} · ${Number(best.w||0).toFixed(2)} W · ${Number(best.wh||0).toFixed(2)} Wh`;
+        ctx.font='600 11px ui-monospace,monospace';
+        const tw=ctx.measureText(lbl).width+14;
+        const bx=Math.min(w-pad.r-tw,Math.max(pad.l+4,hx-tw/2));
+        ctx.fillStyle='rgba(11,17,26,0.92)';ctx.fillRect(bx,pad.t+2,tw,20);
+        ctx.strokeStyle='#34d399';ctx.strokeRect(bx,pad.t+2,tw,20);
+        ctx.fillStyle='#f1f5f9';ctx.fillText(lbl,bx+7,pad.t+15);
+      }
     }else{
       ctx.fillText('Waiting for 15-min interval samples...',pad.l+16,pad.t+ch/2);
     }
@@ -7947,6 +7967,20 @@ function drawMainEnergyChart(buckets,samples,t0,t1){
       ctx.fillText(b.label,x0+colW*0.2,h-7);
     }
   });
+  if(_fnb58HoverRatio!==null && buckets.length){
+    const idx=Math.min(buckets.length-1,Math.max(0,Math.floor(_fnb58HoverRatio*buckets.length)));
+    const b=buckets[idx];
+    const hx=pad.l+(idx+0.5)*colW;
+    ctx.strokeStyle='rgba(255,255,255,0.45)';ctx.setLineDash([3,3]);
+    ctx.beginPath();ctx.moveTo(hx,pad.t);ctx.lineTo(hx,pad.t+ch);ctx.stroke();ctx.setLineDash([]);
+    const lbl=`${b.label} · ${b.wh.toFixed(2)} Wh`+(b.pct!=null?` · ${Number(b.pct).toFixed(1)}%`:'');
+    ctx.font='600 11px ui-monospace,monospace';
+    const tw=ctx.measureText(lbl).width+14;
+    const bx=Math.min(w-pad.r-tw,Math.max(pad.l+4,hx-tw/2));
+    ctx.fillStyle='rgba(11,17,26,0.92)';ctx.fillRect(bx,pad.t+2,tw,20);
+    ctx.strokeStyle='#38bdf8';ctx.strokeRect(bx,pad.t+2,tw,20);
+    ctx.fillStyle='#f1f5f9';ctx.fillText(lbl,bx+7,pad.t+15);
+  }
 }
 
 function drawSocTimelineChart(buckets,samples,t0,t1){
@@ -8053,6 +8087,24 @@ function drawComparativeChart(allDays){
   });
   const leg=document.getElementById('fnb58-comp-legend');
   if(leg)leg.innerHTML=series.map(s=>`<span style="color:${s.color};margin-right:10px">■ ${s.name}</span>`).join('');
+}
+let _fnb58HoverRatio=null;
+function bindFnb58CanvasInspect(){
+  const c=document.getElementById('fnb58-power-canvas');
+  if(!c||c.dataset.inspectBound)return;
+  c.dataset.inspectBound='1';
+  c.style.cursor='crosshair';
+  const pick=ev=>{
+    const rect=c.getBoundingClientRect();
+    const clientX=ev.touches?ev.touches[0].clientX:ev.clientX;
+    const padL=46,padR=14;
+    const cw=Math.max(1,rect.width-padL-padR);
+    _fnb58HoverRatio=Math.max(0,Math.min(1,(clientX-rect.left-padL)/cw));
+    renderFnb58All();
+  };
+  c.addEventListener('click',pick);
+  c.addEventListener('mousemove',ev=>{if(ev.buttons===1||_fnb58HoverRatio!==null)pick(ev);});
+  c.addEventListener('dblclick',()=>{_fnb58HoverRatio=null;renderFnb58All();});
 }
 function drawFnb58SocChart(days,samples){
 const c=document.getElementById('fnb58-soc-canvas');if(!c)return;
