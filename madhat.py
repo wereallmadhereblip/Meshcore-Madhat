@@ -8722,6 +8722,12 @@ function showPaths(message,sender){
   let tabs=mk('div');tabs.style.cssText='display:grid;grid-template-columns:1fr 1fr;background:#111827;border-top:1px solid #1e293b;flex-shrink:0';
   let btnList=mk('button','☰ List View');btnList.type='button';btnList.style.cssText='border:0;border-radius:0;padding:12px;font-weight:600;background:#1e293b;color:#38bdf8';
   let btnMap=mk('button','🗺 Map View');btnMap.type='button';btnMap.style.cssText='border:0;border-radius:0;padding:12px;font-weight:600;background:transparent;color:#94a3b8';
+  const _haversineMiles=(la1,lo1,la2,lo2)=>{
+    const R=3958.7613,toR=d=>d*Math.PI/180;
+    const dLat=toR(la2-la1),dLon=toR(lo2-lo1);
+    const a=Math.sin(dLat/2)**2+Math.cos(toR(la1))*Math.cos(toR(la2))*Math.sin(dLon/2)**2;
+    return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+  };
   let pMap=null;
   const renderPathMap=()=>{
     if(!window.L)return;
@@ -8768,7 +8774,22 @@ function showPaths(message,sender){
           let ic=L.divIcon({className:'',html:`<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%)"><div style="width:22px;height:22px;border-radius:50%;background:${pt.color};border:2px solid #0f172a;box-shadow:0 2px 6px rgba(0,0,0,.6)"></div><span style="background:rgba(15,23,42,.92);color:#f1f5f9;border:1px solid #334155;border-radius:5px;padding:1px 6px;font-size:11px;font-weight:600;white-space:nowrap;margin-top:3px">${nm}</span></div>`,iconSize:[0,0],iconAnchor:[0,0]});
           L.marker([pt.lat,pt.lon],{icon:ic}).addTo(pMap);
         });
-        if(latlngs.length>1)L.polyline(latlngs,{color:'#38bdf8',weight:3,dashArray:'6,6'}).addTo(pMap);
+        if(latlngs.length>1){
+          L.polyline(latlngs,{color:'#38bdf8',weight:3,dashArray:'6,6'}).addTo(pMap);
+          let totalMi=0;
+          for(let i=0;i<pts.length-1;i++){
+            const segMi=_haversineMiles(pts[i].lat,pts[i].lon,pts[i+1].lat,pts[i+1].lon);
+            totalMi+=segMi;
+            const midLat=(pts[i].lat+pts[i+1].lat)/2,midLon=(pts[i].lon+pts[i+1].lon)/2;
+            const segIc=L.divIcon({className:'',html:`<span style="display:inline-block;transform:translate(-50%,-50%);background:rgba(6,16,28,.92);color:#38bdf8;border:1px solid #0284c7;border-radius:999px;padding:1px 7px;font:600 10px ui-monospace,monospace;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.65)">${segMi.toFixed(1)} mi</span>`,iconSize:[0,0],iconAnchor:[0,0]});
+            L.marker([midLat,midLon],{icon:segIc,interactive:false}).addTo(pMap);
+          }
+          const directMi=_haversineMiles(pts[0].lat,pts[0].lon,pts[pts.length-1].lat,pts[pts.length-1].lon);
+          const distSummary=pts.length>2?`Path: ${totalMi.toFixed(1)} mi · Direct: ${directMi.toFixed(1)} mi`:`End-to-End: ${totalMi.toFixed(1)} mi`;
+          const dBadge=mk('div','📏 '+distSummary);
+          dBadge.style.cssText='background:rgba(6,16,28,.94);color:#34d399;border:1px solid #10b981;border-radius:6px;padding:4px 9px;font:600 11px ui-monospace,monospace;box-shadow:0 2px 8px rgba(0,0,0,.55)';
+          warnBox.prepend(dBadge);
+        }
         pMap.fitBounds(L.latLngBounds(latlngs).pad(0.35),{maxZoom:13});
       }
     }
