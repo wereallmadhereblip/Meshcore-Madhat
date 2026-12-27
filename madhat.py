@@ -7748,87 +7748,311 @@ function saveMusicSetting(){try{localStorage.setItem('meshcore-music-enabled',do
 function applyBannerVisibility(){let prefs={link:true,battery:true,weather:true,time:true};try{prefs={...prefs,...JSON.parse(localStorage.getItem('meshcore-banner-visibility')||'{}')}}catch(error){}let map={link:'banner-item-link',battery:'banner-item-battery',weather:'banner-item-weather',time:'banner-item-time'};for(let key of Object.keys(map)){let item=document.getElementById(map[key]);if(item)item.hidden=!prefs[key];let checkbox=document.getElementById('banner-toggle-'+key);if(checkbox)checkbox.checked=prefs[key]}}
 function saveBannerVisibility(){let prefs={link:document.getElementById('banner-toggle-link').checked,battery:document.getElementById('banner-toggle-battery').checked,weather:document.getElementById('banner-toggle-weather').checked,time:document.getElementById('banner-toggle-time').checked};try{localStorage.setItem('meshcore-banner-visibility',JSON.stringify(prefs))}catch(error){}applyBannerVisibility()}
 window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();status();peers();loadAppConfig();setTimeout(loadOllamaModels,2500);setTimeout(()=>{status();peers();},1500);setTimeout(()=>{status();peers();},3500);setTimeout(peers,6000);initConsoleDock();applyBannerVisibility();applyAdvertsVisibility();applyMusicSetting();syncNotificationControl();initTronLayout();if(document.body.dataset.theme==='tron'&&!window.isCompactDevice())showView('nodes');pollNoiseFloor();setInterval(pollNoiseFloor,2000);pollCpuTemp();setInterval(pollCpuTemp,2000);setInterval(refreshActiveHistory,3000);setInterval(loadLocalWeather,30*60*1000)});setInterval(status,2000);setInterval(peers,10000);
-async function loadFnb58EnergyChart(){
-try{
-const r=await fetch('/api/fnb58/history',{cache:'no-store'});
-if(!r.ok)return;
-const data=await r.json();
-const days=Array.isArray(data.days)?data.days:[];
-const samples=Array.isArray(data.samples)?data.samples:[];
-const live=data.live||{};
-const wkTotal=days.reduce((s,d)=>s+Number(d.daily_wh||0),0);
-const activeDays=Math.max(1,days.filter(d=>Number(d.daily_wh||0)>0).length);
-document.getElementById('fnb58-wk-total').textContent=wkTotal.toFixed(2)+' Wh';
-document.getElementById('fnb58-wk-avg').textContent='Avg '+(wkTotal/activeDays).toFixed(2)+' Wh/day';
-document.getElementById('fnb58-today-wh').textContent=Number(live.daily_wh||0).toFixed(2)+' Wh';
-document.getElementById('fnb58-live-power').textContent='Live: '+Number(live.power_w||0).toFixed(2)+' W ('+Number(live.voltage_v||0).toFixed(2)+'V)';
-document.getElementById('fnb58-soc-now').textContent=Number(live.bank_pct||0).toFixed(1)+'%';
-document.getElementById('fnb58-ble-status').textContent=live.connected?'BLE Connected':'BLE Disconnected';
-document.getElementById('fnb58-all-total').textContent=Number(live.total_wh||0).toFixed(2)+' Wh';
-if(days.length){
-document.getElementById('fnb58-chart-range').textContent=days[0].date.slice(5)+' → '+days[days.length-1].date.slice(5);
+let _fnb58Cache=null;
+let _fnb58Tf='week';
+let _fnb58Offset=0;
+let _fnb58Comp='month';
+
+function setFnb58Timeframe(tf){_fnb58Tf=tf;_fnb58Offset=0;renderFnb58All();}
+function stepFnb58Offset(delta){_fnb58Offset=Math.min(0,_fnb58Offset+delta);renderFnb58All();}
+function resetFnb58Offset(){_fnb58Offset=0;renderFnb58All();}
+function setFnb58CompMode(mode){_fnb58Comp=mode;renderFnb58All();}
+
+function _isoDateLocal(dt){
+  const y=dt.getFullYear(),m=String(dt.getMonth()+1).padStart(2,'0'),d=String(dt.getDate()).padStart(2,'0');
+  return `${y}-${m}-${d}`;
 }
-drawFnb58PowerChart(days,samples);
-drawFnb58SocChart(days,samples);
-}catch(e){}
+function _updatePillStyles(containerId,attr,activeVal){
+  const box=document.getElementById(containerId);
+  if(!box)return;
+  box.querySelectorAll('button').forEach(btn=>{
+    const on=btn.getAttribute(attr)===activeVal;
+    btn.style.background=on?'#38bdf8':'transparent';
+    btn.style.color=on?'#06101c':'var(--muted)';
+    btn.style.borderColor=on?'#38bdf8':'transparent';
+  });
+}
+async function loadFnb58EnergyChart(){
+  try{
+    const r=await fetch('/api/fnb58/history',{cache:'no-store'});
+    if(!r.ok)return;
+    _fnb58Cache=await r.json();
+    renderFnb58All();
+  }catch(e){}
 }
 function setupHiDpiCanvas(canvas){
-const rect=canvas.getBoundingClientRect();
-const dpr=window.devicePixelRatio||1;
-const w=Math.max(300,Math.floor(rect.width||640));
-const h=Math.max(110,Math.floor(rect.height||160));
-canvas.width=w*dpr;canvas.height=h*dpr;
-const ctx=canvas.getContext('2d');
-ctx.scale(dpr,dpr);
-return {ctx,w,h};
+  const rect=canvas.getBoundingClientRect();
+  const dpr=window.devicePixelRatio||1;
+  const w=Math.max(300,Math.floor(rect.width||640));
+  const h=Math.max(110,Math.floor(rect.height||170));
+  canvas.width=w*dpr;canvas.height=h*dpr;
+  const ctx=canvas.getContext('2d');
+  ctx.scale(dpr,dpr);
+  return {ctx,w,h};
 }
-function drawFnb58PowerChart(days,samples){
-const c=document.getElementById('fnb58-power-canvas');if(!c)return;
-const {ctx,w,h}=setupHiDpiCanvas(c);
-const pad={l:46,r:14,t:14,b:24};
-const cw=w-pad.l-pad.r,ch=h-pad.t-pad.b;
-ctx.clearRect(0,0,w,h);
-const maxWh=Math.max(10,...days.map(d=>Number(d.daily_wh||0)*1.15));
-ctx.strokeStyle='rgba(148,163,184,0.16)';ctx.fillStyle='#8b9bb4';ctx.font='10px ui-monospace,monospace';
-for(let i=0;i<=4;i++){
-const y=pad.t+(ch*i/4);
-ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();
-ctx.fillText((maxWh*(1-i/4)).toFixed(0)+'Wh',4,y+3);
+function renderFnb58All(){
+  if(!_fnb58Cache)return;
+  _updatePillStyles('fnb58-tf-pills','data-tf',_fnb58Tf);
+  _updatePillStyles('fnb58-comp-pills','data-comp',_fnb58Comp);
+  const allDays=_fnb58Cache.all_days||{};
+  const samples=Array.isArray(_fnb58Cache.samples)?_fnb58Cache.samples:[];
+  const live=_fnb58Cache.live||{};
+  const todayDt=new Date();todayDt.setHours(0,0,0,0);
+
+  document.getElementById('fnb58-today-wh').textContent=Number(live.daily_wh||0).toFixed(2)+' Wh';
+  document.getElementById('fnb58-live-power').textContent='Live: '+Number(live.power_w||0).toFixed(2)+' W ('+Number(live.voltage_v||0).toFixed(2)+'V)';
+  document.getElementById('fnb58-soc-now').textContent=Number(live.bank_pct||0).toFixed(1)+'%';
+  document.getElementById('fnb58-ble-status').textContent=live.connected?'BLE Connected':'BLE Disconnected';
+  document.getElementById('fnb58-all-total').textContent=Number(live.total_wh||0).toFixed(2)+' Wh';
+
+  let startDt=new Date(todayDt),endDt=new Date(todayDt),buckets=[],rangeLabel='';
+  if(_fnb58Tf==='day'){
+    startDt.setDate(startDt.getDate()+_fnb58Offset);
+    endDt=new Date(startDt);endDt.setDate(endDt.getDate()+1);
+    const dStr=_isoDateLocal(startDt);
+    rangeLabel=_fnb58Offset===0?'Today ('+dStr.slice(5)+')':(_fnb58Offset===-1?'Yesterday ('+dStr.slice(5)+')':dStr);
+    const dayObj=allDays[dStr]||{daily_wh:0,end_pct:live.bank_pct};
+    buckets=[{label:dStr.slice(5),wh:Number(dayObj.daily_wh||0),pct:dayObj.end_pct,ts0:startDt.getTime()/1000,ts1:endDt.getTime()/1000}];
+    document.getElementById('fnb58-period-lbl').textContent='DAY CONSUMPTION';
+    document.getElementById('fnb58-main-chart-title').textContent='Power Profile (24-Hour Curve)';
+    document.getElementById('fnb58-main-chart-legend').textContent='● Power (W)';
+  }else if(_fnb58Tf==='week'){
+    endDt.setDate(endDt.getDate()+_fnb58Offset*7);
+    startDt=new Date(endDt);startDt.setDate(startDt.getDate()-6);
+    for(let i=0;i<7;i++){
+      const d=new Date(startDt);d.setDate(d.getDate()+i);
+      const dStr=_isoDateLocal(d),obj=allDays[dStr]||{};
+      const dNext=new Date(d);dNext.setDate(dNext.getDate()+1);
+      buckets.push({label:dStr.slice(5),wh:Number(obj.daily_wh||0),pct:obj.end_pct??null,ts0:d.getTime()/1000,ts1:dNext.getTime()/1000});
+    }
+    rangeLabel=buckets[0].label+' → '+buckets[6].label;
+    document.getElementById('fnb58-period-lbl').textContent='7-DAY CONSUMPTION';
+    document.getElementById('fnb58-main-chart-title').textContent='Daily Consumption (7-Day Timeline)';
+    document.getElementById('fnb58-main-chart-legend').textContent='● Consumption (Wh)';
+  }else if(_fnb58Tf==='month'){
+    const ref=new Date(todayDt.getFullYear(),todayDt.getMonth()+_fnb58Offset,1);
+    startDt=new Date(ref.getFullYear(),ref.getMonth(),1);
+    endDt=new Date(ref.getFullYear(),ref.getMonth()+1,1);
+    const daysInMo=Math.round((endDt-startDt)/86400000);
+    for(let i=0;i<daysInMo;i++){
+      const d=new Date(startDt);d.setDate(d.getDate()+i);
+      const dStr=_isoDateLocal(d),obj=allDays[dStr]||{};
+      const dNext=new Date(d);dNext.setDate(dNext.getDate()+1);
+      buckets.push({label:String(i+1),wh:Number(obj.daily_wh||0),pct:obj.end_pct??null,ts0:d.getTime()/1000,ts1:dNext.getTime()/1000});
+    }
+    rangeLabel=startDt.toLocaleString('default',{month:'short',year:'numeric'});
+    document.getElementById('fnb58-period-lbl').textContent='MONTHLY CONSUMPTION';
+    document.getElementById('fnb58-main-chart-title').textContent='Daily Consumption ('+rangeLabel+')';
+    document.getElementById('fnb58-main-chart-legend').textContent='● Daily Wh';
+  }else{
+    const yr=todayDt.getFullYear()+_fnb58Offset;
+    startDt=new Date(yr,0,1);endDt=new Date(yr+1,0,1);
+    const mNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    for(let m=0;m<12;m++){
+      const m0=new Date(yr,m,1),m1=new Date(yr,m+1,1);
+      const prefix=`${yr}-${String(m+1).padStart(2,'0')}-`;
+      let sumWh=0,lastPct=null;
+      Object.keys(allDays).sort().forEach(k=>{
+        if(k.startsWith(prefix)){sumWh+=Number(allDays[k].daily_wh||0);if(allDays[k].end_pct!=null)lastPct=allDays[k].end_pct;}
+      });
+      buckets.push({label:mNames[m],wh:sumWh,pct:lastPct,ts0:m0.getTime()/1000,ts1:m1.getTime()/1000});
+    }
+    rangeLabel=String(yr);
+    document.getElementById('fnb58-period-lbl').textContent='YEARLY CONSUMPTION';
+    document.getElementById('fnb58-main-chart-title').textContent='Monthly Consumption ('+yr+')';
+    document.getElementById('fnb58-main-chart-legend').textContent='● Monthly Wh';
+  }
+
+  document.getElementById('fnb58-chart-range').textContent=rangeLabel;
+  const periodWh=buckets.reduce((s,b)=>s+b.wh,0);
+  const nonZeroDays=Object.entries(allDays).filter(([k,v])=>{
+    const t=new Date(k+'T00:00:00').getTime();
+    return t>=startDt.getTime()&&t<endDt.getTime()&&Number(v.daily_wh||0)>0;
+  }).length||1;
+  document.getElementById('fnb58-wk-total').textContent=periodWh.toFixed(2)+' Wh';
+  document.getElementById('fnb58-wk-avg').textContent='Avg '+(periodWh/nonZeroDays).toFixed(2)+' Wh/day';
+
+  drawMainEnergyChart(buckets,samples,startDt.getTime()/1000,endDt.getTime()/1000);
+  drawSocTimelineChart(buckets,samples,startDt.getTime()/1000,endDt.getTime()/1000);
+  drawComparativeChart(allDays);
 }
-const colW=cw/Math.max(1,days.length);
-days.forEach((d,idx)=>{
-const x0=pad.l+idx*colW;
-if(idx>0){ctx.beginPath();ctx.moveTo(x0,pad.t);ctx.lineTo(x0,pad.t+ch);ctx.stroke();}
-const wh=Number(d.daily_wh||0);
-const bh=(wh/maxWh)*ch;
-const bw=Math.max(10,colW*0.42);
-const bx=x0+(colW-bw)/2;
-const by=pad.t+ch-bh;
-ctx.fillStyle='rgba(56,189,248,0.28)';
-ctx.fillRect(bx,by,bw,bh);
-ctx.strokeStyle='#38bdf8';
-ctx.strokeRect(bx,by,bw,bh);
-if(wh>0){
-ctx.fillStyle='#e2e8f0';
-ctx.fillText(wh.toFixed(1),bx,Math.max(pad.t+10,by-4));
+function drawMainEnergyChart(buckets,samples,t0,t1){
+  const c=document.getElementById('fnb58-power-canvas');if(!c)return;
+  const {ctx,w,h}=setupHiDpiCanvas(c);
+  const pad={l:46,r:14,t:14,b:24};
+  const cw=w-pad.l-pad.r,ch=h-pad.t-pad.b;
+  ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle='rgba(148,163,184,0.16)';ctx.fillStyle='#8b9bb4';ctx.font='10px ui-monospace,monospace';
+
+  if(_fnb58Tf==='day'){
+    const pts=samples.filter(s=>s.ts>=t0&&s.ts<=t1);
+    const maxW=Math.max(5,...pts.map(s=>Number(s.w||0)*1.25));
+    for(let i=0;i<=4;i++){
+      const y=pad.t+(ch*i/4);
+      ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();
+      ctx.fillText((maxW*(1-i/4)).toFixed(1)+'W',4,y+3);
+    }
+    [0.25,0.5,0.75].forEach((frac,i)=>{
+      const x=pad.l+cw*frac;
+      ctx.beginPath();ctx.moveTo(x,pad.t);ctx.lineTo(x,pad.t+ch);ctx.stroke();
+      ctx.fillText(['6 AM','Noon','6 PM'][i],x-14,h-7);
+    });
+    if(pts.length>0){
+      ctx.beginPath();
+      pts.forEach((s,idx)=>{
+        const x=pad.l+((s.ts-t0)/(t1-t0))*cw;
+        const y=pad.t+ch-(Math.min(maxW,Number(s.w||0))/maxW)*ch;
+        if(idx===0){ctx.moveTo(x,pad.t+ch);ctx.lineTo(x,y);}else ctx.lineTo(x,y);
+      });
+      const lastX=pad.l+((pts[pts.length-1].ts-t0)/(t1-t0))*cw;
+      ctx.lineTo(lastX,pad.t+ch);ctx.closePath();
+      ctx.fillStyle='rgba(52,211,153,0.32)';ctx.fill();
+      ctx.beginPath();
+      pts.forEach((s,idx)=>{
+        const x=pad.l+((s.ts-t0)/(t1-t0))*cw;
+        const y=pad.t+ch-(Math.min(maxW,Number(s.w||0))/maxW)*ch;
+        if(idx===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      });
+      ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
+    }else{
+      ctx.fillText('Waiting for 15-min interval samples...',pad.l+16,pad.t+ch/2);
+    }
+    return;
+  }
+
+  const maxWh=Math.max(10,...buckets.map(b=>b.wh*1.18));
+  for(let i=0;i<=4;i++){
+    const y=pad.t+(ch*i/4);
+    ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();
+    ctx.fillText((maxWh*(1-i/4)).toFixed(0)+'Wh',4,y+3);
+  }
+  const colW=cw/Math.max(1,buckets.length);
+  const stepLbl=buckets.length>15?3:1;
+  buckets.forEach((b,idx)=>{
+    const x0=pad.l+idx*colW;
+    const bh=(b.wh/maxWh)*ch;
+    const bw=Math.max(4,colW*0.52);
+    const bx=x0+(colW-bw)/2;
+    const by=pad.t+ch-bh;
+    ctx.fillStyle='rgba(52,211,153,0.34)';
+    ctx.fillRect(bx,by,bw,bh);
+    ctx.strokeStyle='#34d399';
+    ctx.strokeRect(bx,by,bw,bh);
+    if(b.wh>0 && buckets.length<=12){
+      ctx.fillStyle='#e2e8f0';
+      ctx.fillText(b.wh.toFixed(1),bx,Math.max(pad.t+10,by-4));
+    }
+    if(idx%stepLbl===0){
+      ctx.fillStyle='#8b9bb4';
+      ctx.fillText(b.label,x0+colW*0.2,h-7);
+    }
+  });
 }
-ctx.fillStyle='#8b9bb4';
-ctx.fillText(d.date.slice(5),x0+colW*0.28,h-7);
-});
-if(samples.length>1 && days.length){
-const startTs=new Date(days[0].date+'T00:00:00').getTime()/1000;
-const endTs=startTs+days.length*86400;
-const maxW=Math.max(5,...samples.map(s=>Number(s.w||0)*1.2));
-ctx.beginPath();
-let started=false;
-samples.forEach(s=>{
-if(s.ts<startTs||s.ts>endTs)return;
-const x=pad.l+((s.ts-startTs)/(endTs-startTs))*cw;
-const y=pad.t+ch-(Math.min(maxW,Number(s.w||0))/maxW)*ch;
-if(!started){ctx.moveTo(x,y);started=true;}else ctx.lineTo(x,y);
-});
-ctx.strokeStyle='#fb923c';ctx.lineWidth=1.6;ctx.stroke();ctx.lineWidth=1;
+
+function drawSocTimelineChart(buckets,samples,t0,t1){
+  const c=document.getElementById('fnb58-soc-canvas');if(!c)return;
+  const {ctx,w,h}=setupHiDpiCanvas(c);
+  const pad={l:46,r:14,t:12,b:22};
+  const cw=w-pad.l-pad.r,ch=h-pad.t-pad.b;
+  ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle='rgba(148,163,184,0.16)';ctx.fillStyle='#8b9bb4';ctx.font='10px ui-monospace,monospace';
+  [100,75,50,25,0].forEach((pct,i)=>{
+    const y=pad.t+(ch*i/4);
+    ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();
+    ctx.fillText(pct+'%',6,y+3);
+  });
+  const pts=samples.filter(s=>s.ts>=t0&&s.ts<=t1&&s.pct!=null);
+  if(pts.length>1){
+    ctx.beginPath();
+    pts.forEach((s,idx)=>{
+      const x=pad.l+((s.ts-t0)/(t1-t0))*cw;
+      const y=pad.t+ch-(Math.max(0,Math.min(100,Number(s.pct)))/100)*ch;
+      if(idx===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    });
+    ctx.strokeStyle='#38bdf8';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
+  }else{
+    const colW=cw/Math.max(1,buckets.length);
+    ctx.beginPath();let started=false;
+    buckets.forEach((b,idx)=>{
+      if(b.pct==null)return;
+      const x=pad.l+(idx+0.5)*colW;
+      const y=pad.t+ch-(Math.max(0,Math.min(100,Number(b.pct)))/100)*ch;
+      if(!started){ctx.moveTo(x,y);started=true;}else ctx.lineTo(x,y);
+    });
+    ctx.strokeStyle='#38bdf8';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
+  }
 }
+
+function drawComparativeChart(allDays){
+  const c=document.getElementById('fnb58-comp-canvas');if(!c)return;
+  const {ctx,w,h}=setupHiDpiCanvas(c);
+  const pad={l:46,r:14,t:16,b:24};
+  const cw=w-pad.l-pad.r,ch=h-pad.t-pad.b;
+  ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle='rgba(148,163,184,0.16)';ctx.fillStyle='#8b9bb4';ctx.font='10px ui-monospace,monospace';
+
+  const curYr=new Date().getFullYear();
+  const years=[curYr-2,curYr-1,curYr];
+  const palette=['#38bdf8','#34d399','#fbbf24','#a855f7'];
+  let labels=[],series=[];
+
+  if(_fnb58Comp==='month'){
+    labels=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    series=years.map((yr,yi)=>({
+      name:String(yr),
+      color:palette[yi],
+      vals:labels.map((_,m)=>{
+        const pfx=`${yr}-${String(m+1).padStart(2,'0')}-`;
+        return Object.keys(allDays).reduce((s,k)=>k.startsWith(pfx)?s+Number(allDays[k].daily_wh||0):s,0);
+      })
+    }));
+  }else if(_fnb58Comp==='quarter'){
+    labels=['Q1','Q2','Q3','Q4'];
+    series=years.map((yr,yi)=>({
+      name:String(yr),
+      color:palette[yi],
+      vals:[0,1,2,3].map(q=>{
+        let sum=0;
+        for(let m=q*3+1;m<=q*3+3;m++){
+          const pfx=`${yr}-${String(m).padStart(2,'0')}-`;
+          sum+=Object.keys(allDays).reduce((s,k)=>k.startsWith(pfx)?s+Number(allDays[k].daily_wh||0):s,0);
+        }
+        return sum;
+      })
+    }));
+  }else{
+    labels=years.map(String);
+    series=[{
+      name:'Annual Wh',
+      color:'#34d399',
+      vals:years.map(yr=>Object.keys(allDays).reduce((s,k)=>k.startsWith(`${yr}-`)?s+Number(allDays[k].daily_wh||0):s,0))
+    }];
+  }
+
+  const allVals=series.flatMap(s=>s.vals);
+  const maxVal=Math.max(10,...allVals.map(v=>v*1.18));
+  for(let i=0;i<=4;i++){
+    const y=pad.t+(ch*i/4);
+    ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();
+    ctx.fillText((maxVal*(1-i/4)).toFixed(0)+'Wh',4,y+3);
+  }
+  const grpW=cw/Math.max(1,labels.length);
+  const barW=Math.max(4,Math.min(18,(grpW*0.72)/Math.max(1,series.length)));
+  labels.forEach((lbl,li)=>{
+    const gx=pad.l+li*grpW+(grpW-barW*series.length)/2;
+    series.forEach((s,si)=>{
+      const val=s.vals[li]||0;
+      const bh=(val/maxVal)*ch;
+      const bx=gx+si*barW;
+      const by=pad.t+ch-bh;
+      ctx.fillStyle=s.color;
+      ctx.fillRect(bx,by,Math.max(3,barW-1.5),bh);
+    });
+    ctx.fillStyle='#8b9bb4';
+    ctx.fillText(lbl,pad.l+li*grpW+grpW*0.3,h-7);
+  });
+  const leg=document.getElementById('fnb58-comp-legend');
+  if(leg)leg.innerHTML=series.map(s=>`<span style="color:${s.color};margin-right:10px">■ ${s.name}</span>`).join('');
 }
 function drawFnb58SocChart(days,samples){
 const c=document.getElementById('fnb58-soc-canvas');if(!c)return;
@@ -8049,36 +8273,58 @@ ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
 <p id="banner-settings-status" class="preferences-status" aria-live="polite"></p>
 </section>
 <section id="settings-energy-panel" class="settings-tab-panel" hidden>
-<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
-  <div>
-    <span class="header-label">FNB58 BLE POWER &amp; BATTERY TELEMETRY</span>
-    <h3 style="margin:2px 0 0">Weekly Consumption &amp; State of Charge</h3>
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">
+  <div id="fnb58-tf-pills" style="display:inline-flex;gap:4px;background:rgba(9,13,18,0.8);padding:4px;border-radius:999px;border:1px solid var(--border)">
+    <button type="button" data-tf="day" onclick="setFnb58Timeframe('day')" style="width:auto;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:600">Day</button>
+    <button type="button" data-tf="week" onclick="setFnb58Timeframe('week')" style="width:auto;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:600">Week</button>
+    <button type="button" data-tf="month" onclick="setFnb58Timeframe('month')" style="width:auto;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:600">Month</button>
+    <button type="button" data-tf="year" onclick="setFnb58Timeframe('year')" style="width:auto;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:600">Year</button>
   </div>
-  <div style="display:flex;gap:8px;align-items:center">
-    <span id="fnb58-chart-range" style="font:11px ui-monospace,monospace;color:var(--muted)">Last 7 Days</span>
-    <button type="button" class="secondary" style="width:auto;padding:4px 10px;font-size:11px" onclick="loadFnb58EnergyChart()">Refresh</button>
+  <div style="display:flex;align-items:center;gap:8px">
+    <button type="button" class="secondary" style="width:auto;padding:4px 10px;font-size:12px" onclick="stepFnb58Offset(-1)" title="Previous period">&lt;</button>
+    <span id="fnb58-chart-range" style="font:600 12px ui-monospace,monospace;min-width:130px;text-align:center">Today</span>
+    <button type="button" class="secondary" style="width:auto;padding:4px 10px;font-size:12px" onclick="stepFnb58Offset(1)" title="Next period">&gt;</button>
+    <button type="button" class="secondary" style="width:auto;padding:4px 9px;font-size:12px" onclick="resetFnb58Offset()" title="Jump to latest">&gt;|</button>
     <button type="button" class="secondary" style="width:auto;padding:4px 10px;font-size:11px" onclick="calibrateFnb58Bank().then(()=>setTimeout(loadFnb58EnergyChart,500))">Set Bank %</button>
   </div>
 </div>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:14px">
-  <div class="settings-item" style="padding:10px"><span class="header-label">7-DAY CONSUMPTION</span><div id="fnb58-wk-total" style="font-size:20px;font-weight:700;color:#38bdf8;margin-top:2px">-- Wh</div><small id="fnb58-wk-avg" style="color:var(--muted)">Avg -- Wh/day</small></div>
-  <div class="settings-item" style="padding:10px"><span class="header-label">TODAY (24H)</span><div id="fnb58-today-wh" style="font-size:20px;font-weight:700;color:#34d399;margin-top:2px">-- Wh</div><small id="fnb58-live-power" style="color:var(--muted)">Live: -- W</small></div>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:12px">
+  <div class="settings-item" style="padding:10px"><span id="fnb58-period-lbl" class="header-label">PERIOD CONSUMPTION</span><div id="fnb58-wk-total" style="font-size:20px;font-weight:700;color:#34d399;margin-top:2px">-- Wh</div><small id="fnb58-wk-avg" style="color:var(--muted)">Avg -- Wh/day</small></div>
+  <div class="settings-item" style="padding:10px"><span class="header-label">TODAY (24H)</span><div id="fnb58-today-wh" style="font-size:20px;font-weight:700;color:#38bdf8;margin-top:2px">-- Wh</div><small id="fnb58-live-power" style="color:var(--muted)">Live: -- W</small></div>
   <div class="settings-item" style="padding:10px"><span class="header-label">STATE OF CHARGE</span><div id="fnb58-soc-now" style="font-size:20px;font-weight:700;color:#fbbf24;margin-top:2px">--%</div><small id="fnb58-ble-status" style="color:var(--muted)">BLE: --</small></div>
   <div class="settings-item" style="padding:10px"><span class="header-label">CUMULATIVE TOTAL</span><div id="fnb58-all-total" style="font-size:20px;font-weight:700;margin-top:2px">-- Wh</div><small style="color:var(--muted)">BLE measured only</small></div>
 </div>
+
 <div class="settings-item" style="padding:12px;margin-bottom:12px">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-    <strong style="font-size:12px">Site Power &amp; Daily Consumption (7-Day Timeline)</strong>
-    <span style="font:11px ui-monospace,monospace;color:#38bdf8">Bars: Daily Wh · Curve: Power (W)</span>
+    <strong id="fnb58-main-chart-title" style="font-size:12px">Power &amp; Consumption</strong>
+    <span id="fnb58-main-chart-legend" style="font:11px ui-monospace,monospace;color:#34d399">● Consumption (W / Wh)</span>
   </div>
-  <canvas id="fnb58-power-canvas" style="width:100%;height:175px;display:block;border-radius:6px;background:rgba(9,13,18,0.65)"></canvas>
+  <canvas id="fnb58-power-canvas" style="width:100%;height:185px;display:block;border-radius:6px;background:rgba(9,13,18,0.72)"></canvas>
 </div>
-<div class="settings-item" style="padding:12px">
+
+<div class="settings-item" style="padding:12px;margin-bottom:12px">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
     <strong style="font-size:12px">State of Charge (%)</strong>
-    <span style="font:11px ui-monospace,monospace;color:#34d399">Power Bank Charge Curve</span>
+    <span style="font:11px ui-monospace,monospace;color:#38bdf8">● Power Bank Charge Curve</span>
   </div>
-  <canvas id="fnb58-soc-canvas" style="width:100%;height:145px;display:block;border-radius:6px;background:rgba(9,13,18,0.65)"></canvas>
+  <canvas id="fnb58-soc-canvas" style="width:100%;height:130px;display:block;border-radius:6px;background:rgba(9,13,18,0.72)"></canvas>
+</div>
+
+<div class="settings-item" style="padding:12px">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+    <div>
+      <strong style="font-size:14px">Comparative Consumption</strong>
+      <div id="fnb58-comp-legend" style="font:11px ui-monospace,monospace;color:var(--muted);margin-top:2px">Year-over-year &amp; multi-period comparison</div>
+    </div>
+    <div id="fnb58-comp-pills" style="display:inline-flex;gap:2px;background:rgba(9,13,18,0.85);padding:3px;border-radius:8px;border:1px solid var(--border)">
+      <button type="button" data-comp="month" onclick="setFnb58CompMode('month')" style="width:auto;padding:4px 14px;border-radius:6px;font-size:11px;font-weight:600">Month</button>
+      <button type="button" data-comp="quarter" onclick="setFnb58CompMode('quarter')" style="width:auto;padding:4px 14px;border-radius:6px;font-size:11px;font-weight:600">Quarter</button>
+      <button type="button" data-comp="year" onclick="setFnb58CompMode('year')" style="width:auto;padding:4px 14px;border-radius:6px;font-size:11px;font-weight:600">Year</button>
+    </div>
+  </div>
+  <canvas id="fnb58-comp-canvas" style="width:100%;height:175px;display:block;border-radius:6px;background:rgba(9,13,18,0.72)"></canvas>
 </div>
 </section>
 </section>
@@ -9818,7 +10064,7 @@ def _record_fnb58_sample(now_ts, power_w, daily_wh, bank_pct, force_day=None):
         "daily_mah": round(float(fnb58_state.get("daily_mah") or 0.0), 2),
         "end_pct": round(float(bank_pct), 1),
     }
-    for old_k in sorted(days.keys())[:-30]:
+    for old_k in sorted(days.keys())[:-400]:
         days.pop(old_k, None)
     if bucket != _fnb58_last_sample_bucket:
         _fnb58_last_sample_bucket = bucket
@@ -9961,10 +10207,11 @@ async def fnb58_history_handler(request):
         d_str = time.strftime("%Y-%m-%d", time.localtime(now_sec - offset * 86400))
         entry = days_map.get(d_str) or {"date": d_str, "daily_wh": 0.0, "daily_mah": 0.0, "end_pct": None}
         day_list.append(entry)
-    cutoff_7d = int(now_sec) - (7 * 86400)
-    samples = [s for s in (hist.get("samples") or []) if s.get("ts", 0) >= cutoff_7d]
+    cutoff_14d = int(now_sec) - (14 * 86400)
+    samples = [s for s in (hist.get("samples") or []) if s.get("ts", 0) >= cutoff_14d]
     return web.json_response({
         "days": day_list,
+        "all_days": days_map,
         "samples": samples,
         "live": {
             "connected": bool(fnb58_state.get("connected")),
