@@ -10698,6 +10698,57 @@ _LED_COLOR_SPRITES = {
     "🏠": ("...R...", "..RRR..", ".RRRRR.", "WWWWWWW", "WWBBWWW", "WWBBWWW", "......."),
 }
 
+def _led_auto_emoji_sprite(ch: str, name: str) -> tuple[str, ...]:
+    import hashlib
+    nl = (name or "").lower()
+    cp = ord(ch)
+    # 1. Smiley / Face / Person / Hand range -> classic yellow face or hand silhouette
+    if (0x1F600 <= cp <= 0x1F64F) or (0x1F910 <= cp <= 0x1F92F) or (0x1F970 <= cp <= 0x1F97A) or "face" in nl or "smil" in nl:
+        if "heart" in nl or "love" in nl or "kiss" in nl:
+            return (".YYYYY.", "YRYYRY.", "YYYYYYY", "YYYYYYY", "YY...YY", ".YYYYY.", ".......")
+        if "angry" in nl or "rage" in nl or "devil" in nl:
+            return (".RRRRR.", "RRRRRRR", "R.RRR.R", "RRRRRRR", "RR...RR", ".RRRRR.", ".......")
+        if "cry" in nl or "tear" in nl or "sad" in nl or "sob" in nl:
+            return (".YYYYY.", "YYYYYYY", "CYYYYYC", "CYYYYYC", "YY...YY", ".YYYYY.", ".......")
+        return (".YYYYY.", "YYYYYYY", "YY.Y.YY", "YYYYYYY", "YY...YY", ".YYYYY.", ".......")
+    if (0x1F446 <= cp <= 0x1F450) or (0x1F90C <= cp <= 0x1F91F) or "hand" in nl or "finger" in nl or "thumb" in nl:
+        return ("..Y.Y..", ".YYYYY.", "YYYYYYY", "YYYYYYY", ".YYYYY.", "..YYY..", ".......")
+    # 2. Hearts
+    if "heart" in nl:
+        col = "B" if "blue" in nl else ("G" if "green" in nl else ("Y" if "yellow" in nl else ("P" if "purple" in nl else ("O" if "orange" in nl else "R"))))
+        return (f".{col}{col}.{col}{col}.", col*7, col*7, f".{col*5}.", f"..{col*3}..", f"...{col}...", ".......")
+    # 3. Plants / Leaves / Flowers / Shamrocks / Trees
+    if any(w in nl for w in ("shamrock", "clover", "leaf", "leaves", "herb", "plant", "tree", "cactus", "seedling", "evergreen", "palm")):
+        return ("..GGG..", ".GGGGG.", "GG.G.GG", ".GGGGG.", "...G...", "..G....", ".......")
+    if any(w in nl for w in ("flower", "blossom", "rose", "tulip", "sunflower", "hibiscus")):
+        c = "Y" if "sun" in nl else ("P" if "cherry" in nl or "hibiscus" in nl else "R")
+        return (f"..{c}.{c}..", f".{c}{c}Y{c}{c}.", f"..{c}.{c}..", "...G...", "..GGG..", "...G...", ".......")
+    # 4. Fire / Explosion / Sun / Stars
+    if any(w in nl for w in ("fire", "flame", "hot", "chili", "pepper")):
+        return ("...R...", "..RRR..", ".RYYYR.", "RYYYYYR", "RYYYYYR", ".RRRRR.", ".......")
+    if any(w in nl for w in ("star", "sparkle", "glow", "sun", "lightning", "zap", "bolt")):
+        return ("...Y...", "..YYY..", "YYYYYYY", ".YYYYY.", ".YY.YY.", "Y.....Y", ".......")
+    # 5. Water / Ice / Weather / Sky
+    if any(w in nl for w in ("water", "wave", "drop", "rain", "ocean", "snow", "ice", "cold", "cloud", "wind")):
+        return ("...C...", "..CCC..", ".CCCCC.", "CCCCCCC", ".CCCCC.", "..CCC..", ".......")
+    # 6. Vehicles / Aviation / Space
+    if any(w in nl for w in ("car", "truck", "bus", "van", "train", "plane", "airplane", "helicopter", "rocket", "ship", "boat", "bike")):
+        return ("...W...", "..CCC..", ".CCCCC.", "CCCCCCC", "W.CCC.W", ".......", ".......")
+    # 7. Deterministic symmetric 7x7 colorful icon for all other emojis (animals, food, sports, objects)
+    h = hashlib.sha256(ch.encode("utf-8")).digest()
+    pal = ("R", "G", "B", "Y", "C", "O", "P", "W")
+    c1 = pal[h[0] % len(pal)]
+    c2 = pal[(h[0] + 1 + (h[1] % (len(pal) - 1))) % len(pal)]
+    rows = []
+    for r in range(6):
+        b = h[2 + r]
+        left = [c1 if (b & (1 << bit)) else ("." if r in (0, 5) else c2 if (b & (1 << (bit + 4))) else ".") for bit in range(3)]
+        mid = c2 if (b & 0x08) else c1
+        row_str = "".join(left) + mid + "".join(reversed(left))
+        rows.append(row_str)
+    rows.append(".......")
+    return tuple(rows)
+
 def _led_normalize_units(s: str) -> list[str]:
     import unicodedata
     units = []
@@ -10724,8 +10775,9 @@ def _led_normalize_units(s: str) -> list[str]:
             if any(w in name for w in ("selector", "modifier", "joiner", "tag ")):
                 i += 1
                 continue
-            short = name.split()[-1][:8] if name else "*"
-            units.append(f"[{short}]" if short != "*" else "*")
+            if ch not in _LED_COLOR_SPRITES:
+                _LED_COLOR_SPRITES[ch] = _led_auto_emoji_sprite(ch, name)
+            units.append(ch)
             i += 1
             continue
         units.append(ch)
