@@ -7729,7 +7729,8 @@ async function sendMessage(event,type,messageId,historyId){
   }catch(error){
     pendingOutgoing.set(pKey,(pendingOutgoing.get(pKey)||[]).filter(x=>x.id!==pId));
     status.textContent='Failed';
-    (()=>{let msg=String(error.message||'Message could not be sent');if(msg.includes('no_event_received'))msg='No response from node (offline or out of range)';let t=document.getElementById('mc-send-toast');if(!t){t=document.createElement('div');t.id='mc-send-toast';t.style.cssText='position:fixed;bottom:22px;right:22px;z-index:9999;max-width:340px;padding:10px 14px;border-radius:8px;background:#1e293b;border:1px solid #f59e0b;color:#fef3c7;font-size:12px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.45);transition:opacity .25s';document.body.appendChild(t)}t.textContent='⚠ '+msg;t.style.opacity='1';clearTimeout(t._timer);t._timer=setTimeout(()=>{t.style.opacity='0'},4500)})();
+    if((type==='node'?selectedNodeId:selectedChannelId)===selected)history(type,selected,historyId,true);
+    (()=>{let msg=String(error.message||'Message could not be sent');if(msg.includes('no_event_received'))msg=type==='channel'?'Radio busy or BLE link timeout (try sending again)':'No response from node (offline or out of range)';let t=document.getElementById('mc-send-toast');if(!t){t=document.createElement('div');t.id='mc-send-toast';t.style.cssText='position:fixed;bottom:22px;right:22px;z-index:9999;max-width:340px;padding:10px 14px;border-radius:8px;background:#1e293b;border:1px solid #f59e0b;color:#fef3c7;font-size:12px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.45);transition:opacity .25s';document.body.appendChild(t)}t.textContent='⚠ '+msg;t.style.opacity='1';clearTimeout(t._timer);t._timer=setTimeout(()=>{t.style.opacity='0'},4500)})();
     if(!input.value&&(type==='node'?selectedNodeId:selectedChannelId)===selected)input.value=message;
   }finally{
     send.disabled=false;
