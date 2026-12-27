@@ -717,6 +717,7 @@ def load_chat_store():
                 chat_metadata[key] = {
                     "archived": metadata.get("archived") is True,
                     "pinned": metadata.get("pinned") is True,
+                    "last_read_ts": float(metadata.get("last_read_ts") or 0),
                 }
 
 
