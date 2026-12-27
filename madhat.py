@@ -10265,13 +10265,16 @@ async def fnb58_ble_worker():
 
     while True:
         try:
-            dev = await BleakScanner.find_device_by_address(FNB58_MAC, timeout=10.0)
-            if not dev:
-                fnb58_state["connected"] = False
-                fnb58_state["last_ts"] = 0.0
-                await asyncio.sleep(3.0)
-                continue
-            async with BleakClient(dev, timeout=12.0) as client:
+            dev = None
+            try:
+                dev = await asyncio.wait_for(
+                    BleakScanner.find_device_by_address(FNB58_MAC, timeout=6.0),
+                    timeout=8.0,
+                )
+            except Exception:
+                dev = None
+            target = dev if dev is not None else FNB58_MAC
+            async with BleakClient(target, timeout=12.0) as client:
                 fnb58_state["connected"] = True
                 fnb58_state["error"] = ""
                 fnb58_state["last_ts"] = time.time()
@@ -10281,13 +10284,19 @@ async def fnb58_ble_worker():
                 await client.write_gatt_char(WRITE_UUID, bytes([0xAA, 0x82, 0x00, 0xA7]), response=False)
                 while client.is_connected:
                     await asyncio.sleep(1.0)
+                    if time.time() - float(fnb58_state.get("last_ts") or 0) > 15.0:
+                        raise TimeoutError("FNB58 notification stream stalled")
                     await client.write_gatt_char(WRITE_UUID, bytes([0xAA, 0x83, 0x00, 0x9E]), response=False)
         except Exception as err:
             fnb58_state["connected"] = False
             fnb58_state["error"] = str(err)
             fnb58_state["last_ts"] = 0.0
             _save_fnb58_energy()
-            await asyncio.sleep(4.0)
+            try:
+                subprocess.run(["bluetoothctl", "disconnect", FNB58_MAC], capture_output=True, timeout=4)
+            except Exception:
+                pass
+            await asyncio.sleep(3.0)
 
 async def fnb58_history_handler(request):
     today = time.strftime("%Y-%m-%d")
