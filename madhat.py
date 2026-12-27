@@ -7748,6 +7748,130 @@ function saveMusicSetting(){try{localStorage.setItem('meshcore-music-enabled',do
 function applyBannerVisibility(){let prefs={link:true,battery:true,weather:true,time:true};try{prefs={...prefs,...JSON.parse(localStorage.getItem('meshcore-banner-visibility')||'{}')}}catch(error){}let map={link:'banner-item-link',battery:'banner-item-battery',weather:'banner-item-weather',time:'banner-item-time'};for(let key of Object.keys(map)){let item=document.getElementById(map[key]);if(item)item.hidden=!prefs[key];let checkbox=document.getElementById('banner-toggle-'+key);if(checkbox)checkbox.checked=prefs[key]}}
 function saveBannerVisibility(){let prefs={link:document.getElementById('banner-toggle-link').checked,battery:document.getElementById('banner-toggle-battery').checked,weather:document.getElementById('banner-toggle-weather').checked,time:document.getElementById('banner-toggle-time').checked};try{localStorage.setItem('meshcore-banner-visibility',JSON.stringify(prefs))}catch(error){}applyBannerVisibility()}
 window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();status();peers();loadAppConfig();setTimeout(loadOllamaModels,2500);setTimeout(()=>{status();peers();},1500);setTimeout(()=>{status();peers();},3500);setTimeout(peers,6000);initConsoleDock();applyBannerVisibility();applyAdvertsVisibility();applyMusicSetting();syncNotificationControl();initTronLayout();if(document.body.dataset.theme==='tron'&&!window.isCompactDevice())showView('nodes');pollNoiseFloor();setInterval(pollNoiseFloor,2000);pollCpuTemp();setInterval(pollCpuTemp,2000);setInterval(refreshActiveHistory,3000);setInterval(loadLocalWeather,30*60*1000)});setInterval(status,2000);setInterval(peers,10000);
+async function loadFnb58EnergyChart(){
+try{
+const r=await fetch('/api/fnb58/history',{cache:'no-store'});
+if(!r.ok)return;
+const data=await r.json();
+const days=Array.isArray(data.days)?data.days:[];
+const samples=Array.isArray(data.samples)?data.samples:[];
+const live=data.live||{};
+const wkTotal=days.reduce((s,d)=>s+Number(d.daily_wh||0),0);
+const activeDays=Math.max(1,days.filter(d=>Number(d.daily_wh||0)>0).length);
+document.getElementById('fnb58-wk-total').textContent=wkTotal.toFixed(2)+' Wh';
+document.getElementById('fnb58-wk-avg').textContent='Avg '+(wkTotal/activeDays).toFixed(2)+' Wh/day';
+document.getElementById('fnb58-today-wh').textContent=Number(live.daily_wh||0).toFixed(2)+' Wh';
+document.getElementById('fnb58-live-power').textContent='Live: '+Number(live.power_w||0).toFixed(2)+' W ('+Number(live.voltage_v||0).toFixed(2)+'V)';
+document.getElementById('fnb58-soc-now').textContent=Number(live.bank_pct||0).toFixed(1)+'%';
+document.getElementById('fnb58-ble-status').textContent=live.connected?'BLE Connected':'BLE Disconnected';
+document.getElementById('fnb58-all-total').textContent=Number(live.total_wh||0).toFixed(2)+' Wh';
+if(days.length){
+document.getElementById('fnb58-chart-range').textContent=days[0].date.slice(5)+' → '+days[days.length-1].date.slice(5);
+}
+drawFnb58PowerChart(days,samples);
+drawFnb58SocChart(days,samples);
+}catch(e){}
+}
+function setupHiDpiCanvas(canvas){
+const rect=canvas.getBoundingClientRect();
+const dpr=window.devicePixelRatio||1;
+const w=Math.max(300,Math.floor(rect.width||640));
+const h=Math.max(110,Math.floor(rect.height||160));
+canvas.width=w*dpr;canvas.height=h*dpr;
+const ctx=canvas.getContext('2d');
+ctx.scale(dpr,dpr);
+return {ctx,w,h};
+}
+function drawFnb58PowerChart(days,samples){
+const c=document.getElementById('fnb58-power-canvas');if(!c)return;
+const {ctx,w,h}=setupHiDpiCanvas(c);
+const pad={l:46,r:14,t:14,b:24};
+const cw=w-pad.l-pad.r,ch=h-pad.t-pad.b;
+ctx.clearRect(0,0,w,h);
+const maxWh=Math.max(10,...days.map(d=>Number(d.daily_wh||0)*1.15));
+ctx.strokeStyle='rgba(148,163,184,0.16)';ctx.fillStyle='#8b9bb4';ctx.font='10px ui-monospace,monospace';
+for(let i=0;i<=4;i++){
+const y=pad.t+(ch*i/4);
+ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();
+ctx.fillText((maxWh*(1-i/4)).toFixed(0)+'Wh',4,y+3);
+}
+const colW=cw/Math.max(1,days.length);
+days.forEach((d,idx)=>{
+const x0=pad.l+idx*colW;
+if(idx>0){ctx.beginPath();ctx.moveTo(x0,pad.t);ctx.lineTo(x0,pad.t+ch);ctx.stroke();}
+const wh=Number(d.daily_wh||0);
+const bh=(wh/maxWh)*ch;
+const bw=Math.max(10,colW*0.42);
+const bx=x0+(colW-bw)/2;
+const by=pad.t+ch-bh;
+ctx.fillStyle='rgba(56,189,248,0.28)';
+ctx.fillRect(bx,by,bw,bh);
+ctx.strokeStyle='#38bdf8';
+ctx.strokeRect(bx,by,bw,bh);
+if(wh>0){
+ctx.fillStyle='#e2e8f0';
+ctx.fillText(wh.toFixed(1),bx,Math.max(pad.t+10,by-4));
+}
+ctx.fillStyle='#8b9bb4';
+ctx.fillText(d.date.slice(5),x0+colW*0.28,h-7);
+});
+if(samples.length>1 && days.length){
+const startTs=new Date(days[0].date+'T00:00:00').getTime()/1000;
+const endTs=startTs+days.length*86400;
+const maxW=Math.max(5,...samples.map(s=>Number(s.w||0)*1.2));
+ctx.beginPath();
+let started=false;
+samples.forEach(s=>{
+if(s.ts<startTs||s.ts>endTs)return;
+const x=pad.l+((s.ts-startTs)/(endTs-startTs))*cw;
+const y=pad.t+ch-(Math.min(maxW,Number(s.w||0))/maxW)*ch;
+if(!started){ctx.moveTo(x,y);started=true;}else ctx.lineTo(x,y);
+});
+ctx.strokeStyle='#fb923c';ctx.lineWidth=1.6;ctx.stroke();ctx.lineWidth=1;
+}
+}
+function drawFnb58SocChart(days,samples){
+const c=document.getElementById('fnb58-soc-canvas');if(!c)return;
+const {ctx,w,h}=setupHiDpiCanvas(c);
+const pad={l:46,r:14,t:12,b:24};
+const cw=w-pad.l-pad.r,ch=h-pad.t-pad.b;
+ctx.clearRect(0,0,w,h);
+ctx.strokeStyle='rgba(148,163,184,0.16)';ctx.fillStyle='#8b9bb4';ctx.font='10px ui-monospace,monospace';
+[100,75,50,25,0].forEach((pct,i)=>{
+const y=pad.t+(ch*i/4);
+ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();
+ctx.fillText(pct+'%',6,y+3);
+});
+const colW=cw/Math.max(1,days.length);
+days.forEach((d,idx)=>{
+const x0=pad.l+idx*colW;
+if(idx>0){ctx.beginPath();ctx.moveTo(x0,pad.t);ctx.lineTo(x0,pad.t+ch);ctx.stroke();}
+ctx.fillText(d.date.slice(5),x0+colW*0.28,h-7);
+});
+if(days.length){
+const startTs=new Date(days[0].date+'T00:00:00').getTime()/1000;
+const endTs=startTs+days.length*86400;
+const pts=samples.filter(s=>s.ts>=startTs&&s.ts<=endTs&&s.pct!=null);
+if(pts.length>1){
+ctx.beginPath();
+pts.forEach((s,idx)=>{
+const x=pad.l+((s.ts-startTs)/(endTs-startTs))*cw;
+const y=pad.t+ch-(Math.max(0,Math.min(100,Number(s.pct)))/100)*ch;
+if(idx===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+});
+ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
+}else{
+ctx.beginPath();let started=false;
+days.forEach((d,idx)=>{
+if(d.end_pct==null)return;
+const x=pad.l+(idx+0.5)*colW;
+const y=pad.t+ch-(Math.max(0,Math.min(100,Number(d.end_pct)))/100)*ch;
+if(!started){ctx.moveTo(x,y);started=true;}else ctx.lineTo(x,y);
+});
+ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
+}
+}
+}
 </script><link rel="icon" type="image/png" href="/dashboard-logo.png?v=2"></head><body data-theme="__INITIAL_THEME__"><script>(function(){try{var t=localStorage.getItem('meshcore-active-theme')||document.body.dataset.theme;if(t==='tron'||t==='tron2'){document.body.dataset.theme='tron';document.body.dataset.tronVariant=t==='tron2'?'tron2':'';}else if(t){document.body.dataset.theme=t;document.body.dataset.tronVariant='';}}catch(e){}})();</script>
 <header class="dashboard-header">
 <div class="brand-lockup"><img class="dashboard-logo" src="/dashboard-logo.png" alt="Dashboard logo"><div class="brand-copy"><span class="header-label">MESHCORE + OLLAMA</span><h1>DASHBOARD</h1></div></div>
@@ -7787,7 +7911,7 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 <main id="settings-view" class="view-panel page-view" hidden>
 <div class="settings-layout">
 <section class="card"><div class="panel-heading"><div><span class="eyebrow">APPLICATION</span><h2>Settings</h2></div><span class="panel-index">04</span></div>
-<div class="settings-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="settings-tab" role="tab" data-settings-tab="weather" aria-pressed="true" onclick="showSettingsTab('weather')">Weather</button><button type="button" class="settings-tab" role="tab" data-settings-tab="ollama" aria-pressed="false" onclick="showSettingsTab('ollama')">Ollama</button><button type="button" class="settings-tab" role="tab" data-settings-tab="bot" aria-pressed="false" onclick="showSettingsTab('bot')">Bot</button><button type="button" class="settings-tab" role="tab" data-settings-tab="config" aria-pressed="false" onclick="showSettingsTab('config')">Update</button><button type="button" class="settings-tab" role="tab" data-settings-tab="banner" aria-pressed="false" onclick="showSettingsTab('banner')">Banner</button><button type="button" class="settings-tab" role="tab" data-settings-tab="led" aria-pressed="false" onclick="showSettingsTab('led');loadLedBannerSettings()">LED Banner</button><button type="button" class="settings-tab" role="tab" data-settings-tab="logs" aria-pressed="false" onclick="showSettingsTab('logs')">Logs</button><button type="button" class="settings-tab" role="tab" data-settings-tab="security" aria-pressed="false" onclick="showSettingsTab('security')">Security</button><button type="button" class="settings-tab" role="tab" data-settings-tab="preferences" aria-pressed="false" onclick="showSettingsTab('preferences')">Themes</button></div>
+<div class="settings-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="settings-tab" role="tab" data-settings-tab="weather" aria-pressed="true" onclick="showSettingsTab('weather')">Weather</button><button type="button" class="settings-tab" role="tab" data-settings-tab="ollama" aria-pressed="false" onclick="showSettingsTab('ollama')">Ollama</button><button type="button" class="settings-tab" role="tab" data-settings-tab="bot" aria-pressed="false" onclick="showSettingsTab('bot')">Bot</button><button type="button" class="settings-tab" role="tab" data-settings-tab="config" aria-pressed="false" onclick="showSettingsTab('config')">Update</button><button type="button" class="settings-tab" role="tab" data-settings-tab="banner" aria-pressed="false" onclick="showSettingsTab('banner')">Banner</button><button type="button" class="settings-tab" role="tab" data-settings-tab="led" aria-pressed="false" onclick="showSettingsTab('led');loadLedBannerSettings()">LED Banner</button><button type="button" class="settings-tab" role="tab" data-settings-tab="logs" aria-pressed="false" onclick="showSettingsTab('logs')">Logs</button><button type="button" class="settings-tab" role="tab" data-settings-tab="security" aria-pressed="false" onclick="showSettingsTab('security')">Security</button><button type="button" class="settings-tab" role="tab" data-settings-tab="preferences" aria-pressed="false" onclick="showSettingsTab('preferences')">Themes</button><button type="button" class="settings-tab" role="tab" data-settings-tab="energy" aria-pressed="false" onclick="showSettingsTab('energy');if(typeof loadFnb58EnergyChart==='function')loadFnb58EnergyChart()">Energy</button></div>
 <section id="settings-led-panel" class="settings-tab-panel" hidden>
 <div class="settings-grid">
 <div class="settings-item">
@@ -7923,6 +8047,39 @@ window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();sta
 </div>
 <p class="settings-description">Choose which indicators appear in the top right of the banner.</p>
 <p id="banner-settings-status" class="preferences-status" aria-live="polite"></p>
+</section>
+<section id="settings-energy-panel" class="settings-tab-panel" hidden>
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+  <div>
+    <span class="header-label">FNB58 BLE POWER &amp; BATTERY TELEMETRY</span>
+    <h3 style="margin:2px 0 0">Weekly Consumption &amp; State of Charge</h3>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <span id="fnb58-chart-range" style="font:11px ui-monospace,monospace;color:var(--muted)">Last 7 Days</span>
+    <button type="button" class="secondary" style="width:auto;padding:4px 10px;font-size:11px" onclick="loadFnb58EnergyChart()">Refresh</button>
+    <button type="button" class="secondary" style="width:auto;padding:4px 10px;font-size:11px" onclick="calibrateFnb58Bank().then(()=>setTimeout(loadFnb58EnergyChart,500))">Set Bank %</button>
+  </div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:14px">
+  <div class="settings-item" style="padding:10px"><span class="header-label">7-DAY CONSUMPTION</span><div id="fnb58-wk-total" style="font-size:20px;font-weight:700;color:#38bdf8;margin-top:2px">-- Wh</div><small id="fnb58-wk-avg" style="color:var(--muted)">Avg -- Wh/day</small></div>
+  <div class="settings-item" style="padding:10px"><span class="header-label">TODAY (24H)</span><div id="fnb58-today-wh" style="font-size:20px;font-weight:700;color:#34d399;margin-top:2px">-- Wh</div><small id="fnb58-live-power" style="color:var(--muted)">Live: -- W</small></div>
+  <div class="settings-item" style="padding:10px"><span class="header-label">STATE OF CHARGE</span><div id="fnb58-soc-now" style="font-size:20px;font-weight:700;color:#fbbf24;margin-top:2px">--%</div><small id="fnb58-ble-status" style="color:var(--muted)">BLE: --</small></div>
+  <div class="settings-item" style="padding:10px"><span class="header-label">CUMULATIVE TOTAL</span><div id="fnb58-all-total" style="font-size:20px;font-weight:700;margin-top:2px">-- Wh</div><small style="color:var(--muted)">BLE measured only</small></div>
+</div>
+<div class="settings-item" style="padding:12px;margin-bottom:12px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+    <strong style="font-size:12px">Site Power &amp; Daily Consumption (7-Day Timeline)</strong>
+    <span style="font:11px ui-monospace,monospace;color:#38bdf8">Bars: Daily Wh · Curve: Power (W)</span>
+  </div>
+  <canvas id="fnb58-power-canvas" style="width:100%;height:175px;display:block;border-radius:6px;background:rgba(9,13,18,0.65)"></canvas>
+</div>
+<div class="settings-item" style="padding:12px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+    <strong style="font-size:12px">State of Charge (%)</strong>
+    <span style="font:11px ui-monospace,monospace;color:#34d399">Power Bank Charge Curve</span>
+  </div>
+  <canvas id="fnb58-soc-canvas" style="width:100%;height:145px;display:block;border-radius:6px;background:rgba(9,13,18,0.65)"></canvas>
+</div>
 </section>
 </section>
 </div>
@@ -9628,6 +9785,55 @@ def _save_fnb58_energy():
     except Exception:
         pass
 
+FNB58_HISTORY_FILE = Path(__file__).resolve().parent / "fnb58_history.json"
+_fnb58_last_sample_bucket = -1
+
+def _load_fnb58_history():
+    try:
+        if FNB58_HISTORY_FILE.exists():
+            raw = json.loads(FNB58_HISTORY_FILE.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                raw.setdefault("days", {})
+                raw.setdefault("samples", [])
+                return raw
+    except Exception:
+        pass
+    return {"days": {}, "samples": []}
+
+def _save_fnb58_history(hist):
+    try:
+        FNB58_HISTORY_FILE.write_text(json.dumps(hist), encoding="utf-8")
+    except Exception:
+        pass
+
+def _record_fnb58_sample(now_ts, power_w, daily_wh, bank_pct, force_day=None):
+    global _fnb58_last_sample_bucket
+    bucket = int(now_ts // 900)
+    day_str = force_day or time.strftime("%Y-%m-%d", time.localtime(now_ts))
+    hist = _load_fnb58_history()
+    days = hist["days"]
+    days[day_str] = {
+        "date": day_str,
+        "daily_wh": round(float(daily_wh), 4),
+        "daily_mah": round(float(fnb58_state.get("daily_mah") or 0.0), 2),
+        "end_pct": round(float(bank_pct), 1),
+    }
+    for old_k in sorted(days.keys())[:-30]:
+        days.pop(old_k, None)
+    if bucket != _fnb58_last_sample_bucket:
+        _fnb58_last_sample_bucket = bucket
+        hist["samples"].append({
+            "ts": int(now_ts),
+            "day": day_str,
+            "w": round(float(power_w), 3),
+            "wh": round(float(daily_wh), 4),
+            "pct": round(float(bank_pct), 1),
+        })
+        cutoff = int(now_ts) - (14 * 86400)
+        hist["samples"] = [s for s in hist["samples"] if s.get("ts", 0) >= cutoff]
+    _save_fnb58_history(hist)
+
+
 _load_fnb58_energy()
 
 def _parse_fnb58_data(raw: bytes):
@@ -9682,6 +9888,13 @@ async def fnb58_ble_worker():
             now = time.time()
             today = time.strftime("%Y-%m-%d")
             if fnb58_state["day_key"] != today:
+                _record_fnb58_sample(
+                    now - 1,
+                    fnb58_state.get("power_w") or w,
+                    fnb58_state["daily_wh"],
+                    fnb58_state["bank_pct"],
+                    force_day=fnb58_state["day_key"],
+                )
                 fnb58_state["day_key"] = today
                 fnb58_state["daily_wh"] = 0.0
                 fnb58_state["daily_mah"] = 0.0
@@ -9702,6 +9915,7 @@ async def fnb58_ble_worker():
             fnb58_state["power_w"] = round(w, 2)
             if now - last_save >= 10.0:
                 _save_fnb58_energy()
+                _record_fnb58_sample(now, w, fnb58_state["daily_wh"], fnb58_state["bank_pct"])
                 last_save = now
 
     while True:
@@ -9729,6 +9943,40 @@ async def fnb58_ble_worker():
             fnb58_state["last_ts"] = 0.0
             _save_fnb58_energy()
             await asyncio.sleep(4.0)
+
+async def fnb58_history_handler(request):
+    today = time.strftime("%Y-%m-%d")
+    hist = _load_fnb58_history()
+    days_map = dict(hist.get("days") or {})
+    if fnb58_state.get("day_key") == today:
+        days_map[today] = {
+            "date": today,
+            "daily_wh": round(float(fnb58_state.get("daily_wh") or 0.0), 4),
+            "daily_mah": round(float(fnb58_state.get("daily_mah") or 0.0), 2),
+            "end_pct": round(float(fnb58_state.get("bank_pct") or 0.0), 1),
+        }
+    day_list = []
+    now_sec = time.time()
+    for offset in range(6, -1, -1):
+        d_str = time.strftime("%Y-%m-%d", time.localtime(now_sec - offset * 86400))
+        entry = days_map.get(d_str) or {"date": d_str, "daily_wh": 0.0, "daily_mah": 0.0, "end_pct": None}
+        day_list.append(entry)
+    cutoff_7d = int(now_sec) - (7 * 86400)
+    samples = [s for s in (hist.get("samples") or []) if s.get("ts", 0) >= cutoff_7d]
+    return web.json_response({
+        "days": day_list,
+        "samples": samples,
+        "live": {
+            "connected": bool(fnb58_state.get("connected")),
+            "power_w": fnb58_state.get("power_w", 0.0),
+            "voltage_v": fnb58_state.get("voltage_v", 0.0),
+            "current_a": fnb58_state.get("current_a", 0.0),
+            "daily_wh": round(float(fnb58_state.get("daily_wh") or 0.0), 3),
+            "total_wh": round(float(fnb58_state.get("total_wh") or 0.0), 3),
+            "bank_pct": round(float(fnb58_state.get("bank_pct") or 0.0), 1),
+            "bank_wh": FNB58_BANK_WH,
+        },
+    })
 
 async def fnb58_handler(request):
     today = time.strftime("%Y-%m-%d")
@@ -12199,6 +12447,7 @@ def create_app():
     app.router.add_post("/api/contacts/manage", manage_contact_handler)
     app.router.add_get("/api/livemap-feed", livemap_feed_handler)
     app.router.add_get("/api/fnb58", fnb58_handler)
+    app.router.add_get("/api/fnb58/history", fnb58_history_handler)
     app.router.add_get("/api/led-banner", led_banner_get_handler)
     app.router.add_post("/api/led-banner", led_banner_post_handler)
     threading.Thread(target=_led_banner_worker, daemon=True).start()
