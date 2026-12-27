@@ -8052,7 +8052,12 @@ function drawComparativeChart(allDays){
   ctx.strokeStyle='rgba(148,163,184,0.16)';ctx.fillStyle='#8b9bb4';ctx.font='10px ui-monospace,monospace';
 
   const curYr=new Date().getFullYear();
-  const years=[curYr-2,curYr-1,curYr];
+  const foundYrs=new Set([curYr]);
+  Object.keys(allDays).forEach(k=>{
+    const y=Number(k.slice(0,4));
+    if(y>=2026 && Number(allDays[k]?.daily_wh||0)>0)foundYrs.add(y);
+  });
+  const years=[...foundYrs].sort((a,b)=>a-b);
   const palette=['#38bdf8','#34d399','#fbbf24','#a855f7'];
   let labels=[],series=[];
 
