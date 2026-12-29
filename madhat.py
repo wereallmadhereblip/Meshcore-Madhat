@@ -3387,18 +3387,18 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
         is_room_pkt = (packet.get("txt_type") == 2) or ("signature" in packet)
         budget = (116 if is_room_pkt else (124 if sender_label else 148)) - len(prefix.encode("utf-8")) - len(telemetry.encode("utf-8"))
         max_chars = max(36, budget - 2)
-        who = sender_label or "your station"
-        hop_note = "a direct zero-hop link" if hops == 0 else f"{hops} repeater hops"
+        who = sender_label or "a local station"
+        hop_note = "direct zero-hop RF" if hops == 0 else f"{hops} repeater hops"
         fallbacks = [
-            f"{who} punched across {hop_note} at {snr_str} without dropping a single bit.",
-            f"Loud and clear copy from {who} over {hop_note} with {snr_str} SNR.",
-            f"{who} made it through {hop_note} cleanly at {snr_str} SNR.",
-            f"Telemetry locked for {who} via {hop_note} reading {snr_str} SNR.",
-            f"Solid radio check from {who} across {hop_note} at {snr_str}.",
-            f"Decoded {who} on the first pass over {hop_note} with {snr_str} SNR.",
+            f"Clean copy across {hop_note} with {snr_str} SNR to spare.",
+            f"Punched right through {hop_note} at {snr_str} SNR.",
+            f"Signal survived {hop_note} intact at {snr_str} SNR.",
+            f"Solid RF lock over {hop_note} reading {snr_str} SNR.",
+            f"Decoded cleanly on first pass via {hop_note} at {snr_str}.",
+            f"Airwaves cooperated nicely across {hop_note} at {snr_str}.",
         ]
         q = await _snark_quip(
-            f"Station {who} just ran an RF test over {hop_note} with SNR {snr_str} and RSSI {rssi_str}. Write ONE completely unique, witty single sentence ({max_chars - 12} to {max_chars} chars) referencing {who} and those exact signal stats in your active character personality. Never reuse past phrasing or mention honesty settings. No emojis, no hashtags, no parentheses.",
+            f"Station '{who}' ran an RF test over {hop_note} (SNR {snr_str}, RSSI {rssi_str}). Write ONE completely unique, witty single sentence ({max_chars - 12} to {max_chars} chars) inspired by their name and signal stats in your active character personality. Do NOT write their name '{who}' in the sentence since they are already tagged. Never mention honesty settings. No emojis, no hashtags, no parentheses.",
             fallbacks,
             cmd_kind="test_unique",
         )
