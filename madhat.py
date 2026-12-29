@@ -11412,8 +11412,8 @@ async def livemap_feed_handler(request):
             rec["observer"] = str(item.get("observer") or item.get("gateway") or "Local RF")
     unfollowed_list = sorted(unfollowed_map.values(), key=lambda x: (-x["count"], -x["last_ts"]))
 
-    _, self_name, self_lat, self_lon = _resolve_gateway_meta()
-    self_pk = str(app_state.get("self_public_key") or "").lower()
+    self_oid, self_name, self_lat, self_lon = _resolve_gateway_meta()
+    self_pk = str(self_oid or app_state.get("self_public_key") or "").lower()
     self_tokens = {t for t in (self_name.lower().strip(), self_pk[:8], self_pk[:4]) if t and len(t) >= 2}
 
     def _dist_mi(la, lo):
@@ -11475,9 +11475,9 @@ async def livemap_feed_handler(request):
                 if nb:
                     nb["we_hear"] += 1
             elif m.get("direction") == "outgoing":
-                for hb in (m.get("heard_by") or []):
-                    h_str = hb.get("name") or hb.get("hash") if isinstance(hb, dict) else str(hb)
-                    nb = _match_nb(h_str)
+                for hb in (m.get("heard_repeaters") or m.get("heard_by") or []):
+                    h_str = (hb.get("hash") or hb.get("name")) if isinstance(hb, dict) else str(hb)
+                    nb = _match_nb(h_str) or (_match_nb(hb.get("name")) if isinstance(hb, dict) else None)
                     if nb:
                         nb["they_hear_us"] += 1
 
