@@ -3384,7 +3384,8 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
         prefix = f"@[{sender_label}] " if sender_label else ""
         telemetry = f" | {node_hex} ({hops} hops) | SNR: {snr_str} | RSSI: {rssi_str} | Rx: {rx_time}"
 
-        budget = (135 if sender_label else 148) - len(prefix.encode("utf-8")) - len(telemetry.encode("utf-8"))
+        is_room_pkt = (packet.get("txt_type") == 2) or ("signature" in packet)
+        budget = (116 if is_room_pkt else (132 if sender_label else 148)) - len(prefix.encode("utf-8")) - len(telemetry.encode("utf-8"))
         max_chars = max(40, budget - 2)
         who = sender_label or "User"
         q = await _snark_quip(
@@ -5151,7 +5152,15 @@ async def auto_relogin_saved_rooms(only_pk: str = ""):
                     ev = await asyncio.wait_for(commands.send_login_sync(contact, str(pw), min_timeout=8), timeout=20)
             if ev is not None and getattr(ev, "type", None) != EventType.ERROR and getattr(ev, "type", None) != getattr(EventType, "LOGIN_FAILED", None):
                 app_state.setdefault("synced_rooms", set()).add(pk_norm)
-                log_to_dash(f"Auto-synced Room Server session for {rname} ({getattr(ev, 'type', 'OK')}).")
+                try:
+                    async with paced_hardware_lock():
+                        if hasattr(commands, "set_time"):
+                            await asyncio.wait_for(commands.set_time(int(time.time())), timeout=3.0)
+                        if hasattr(commands, "send_cmd"):
+                            await asyncio.wait_for(commands.send_cmd(contact, f"time {int(time.time())}"), timeout=4.0)
+                except Exception:
+                    pass
+                log_to_dash(f"Auto-synced Room Server session & clock for {rname} ({getattr(ev, 'type', 'OK')}).")
             else:
                 log_to_dash(f"Room Server auto-login rejected/failed for {rname}: {getattr(ev, 'payload', ev)}")
         except Exception as err:
