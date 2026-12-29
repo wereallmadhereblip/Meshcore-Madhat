@@ -3297,6 +3297,17 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
     hops = len(hex_hops)
     snr = info.get("snr", packet.get("SNR", packet.get("snr", "N/A")))
     now_str = datetime.now().astimezone().strftime("%I:%M:%S %p %Z")
+    if cmd == "sysenergy":
+        today = time.strftime("%Y-%m-%d")
+        if "fnb58_state" in globals() and isinstance(fnb58_state, dict):
+            if fnb58_state.get("day_key") != today:
+                fnb58_state["day_key"] = today
+                fnb58_state["daily_wh"] = 0.0
+                fnb58_state["daily_mah"] = 0.0
+            wh_val = float(fnb58_state.get("daily_wh") or 0.0)
+        else:
+            wh_val = 0.0
+        return SingleMessage(f"{round(wh_val)} wh")
     if cmd == "ping":
         q = await _snark_quip(
             f"{sender_label} sent a ping check. Write ONE short witty, unique reply (under 15 words). Do NOT start with 'Pong.'—you may creatively weave the word pong, radar, sonar, echo, or table-tennis into a completely fresh dry-humor line. Never use the word enthusiasm.",
@@ -4074,7 +4085,7 @@ async def handle_incoming_channel_message(event):
         return
     ch_info = reception_info(packet)
     ch_sender = parse_channel_sender(text) or 'Node'
-    allow_probe = _is_probe_allowed_channel(channel_target) or bool(re.match(r"^/bot\b", message_text.strip(), re.I))
+    allow_probe = _is_probe_allowed_channel(channel_target) or bool(re.match(r"^(?:/bot\b|/sysenergy\b)", message_text.strip(), re.I))
     reply = await handle_mesh_probe(message_text, ch_sender, packet, ch_info) if allow_probe else None
     is_probe = reply is not None
     if reply is None:
@@ -10415,7 +10426,7 @@ async def fnb58_ble_worker():
                 subprocess.run(["bluetoothctl", "disconnect", FNB58_MAC], capture_output=True, timeout=4)
             except Exception:
                 pass
-            await asyncio.sleep(3.0)
+            await asyncio.sleep(30.0)
 
 async def fnb58_history_handler(request):
     today = time.strftime("%Y-%m-%d")
@@ -12886,7 +12897,7 @@ async def noaa_alert_handler(request):
                 prefix = f"[{idx}/{len(packets)}] " if len(packets) > 1 else ""
                 await send_noaa_channel_message(int(ch), f"{prefix}{pkt}")
                 if idx < len(packets):
-                    await asyncio.sleep(3.0)
+                    await asyncio.sleep(30.0)
     return web.json_response({"ok": True})
 
 
