@@ -3382,7 +3382,7 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
         rssi_str = f"{rssi} dBm" if rssi not in (None, "", "N/A") else "N/A"
         rx_time = datetime.now().astimezone().strftime("%I:%M:%S%p").lstrip("0")
         prefix = f"@[{sender_label}] " if sender_label else ""
-        telemetry = f"  {hops} hops SNR: {snr_str} RSSI: {rssi_str} Rx: {rx_time}"
+        telemetry = f" {hops} hops SNR: {snr_str} RSSI: {rssi_str} Rx: {rx_time}"
 
         is_room_pkt = (packet.get("txt_type") == 2) or ("signature" in packet)
         budget = (116 if is_room_pkt else (124 if sender_label else 148)) - len(prefix.encode("utf-8")) - len(telemetry.encode("utf-8"))
@@ -3398,13 +3398,15 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
             f"Airwaves cooperated nicely across {hop_note} at {snr_str}.",
         ]
         q = await _snark_quip(
-            f"Station '{who}' ran an RF test over {hop_note} (SNR {snr_str}, RSSI {rssi_str}). Write ONE completely unique, witty single sentence ({max_chars - 12} to {max_chars} chars) inspired by their name and signal stats in your active character personality. Do NOT write their name '{who}' in the sentence since they are already tagged. Never mention honesty settings. No emojis, no hashtags, no parentheses.",
+            f"Station '{who}' ran an RF test over {hop_note} (SNR {snr_str}, RSSI {rssi_str}). Write ONE punchy, complete witty sentence (6 to 10 words, strictly under {max_chars - 6} characters) inspired by their vibe and signal stats in your active character personality. Do NOT include their name '{who}'. No quotes, emojis, hashtags, or parentheses.",
             fallbacks,
             cmd_kind="test_unique",
         )
-        q = re.sub(r"\s+", " ", str(q or "")).strip()
+        q = re.sub(r"\s+", " ", str(q or "")).replace('"', "").strip()
         if budget >= 12 and q:
             while len(q.encode("utf-8")) > budget and " " in q:
+                q = q.rsplit(" ", 1)[0].rstrip(".,;:!?-")
+            while " " in q and q.rsplit(" ", 1)[1].lower() in {"to", "at", "for", "with", "in", "on", "of", "by", "from", "and", "or", "but", "the", "a", "an", "as", "into"}:
                 q = q.rsplit(" ", 1)[0].rstrip(".,;:!?-")
             if len(q.encode("utf-8")) > budget:
                 q = q[:budget].rstrip(".,;:!?-")
