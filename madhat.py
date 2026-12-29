@@ -3385,18 +3385,22 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
         telemetry = f"  {hops} hops SNR: {snr_str} RSSI: {rssi_str} Rx: {rx_time}"
 
         is_room_pkt = (packet.get("txt_type") == 2) or ("signature" in packet)
-        budget = (116 if is_room_pkt else (132 if sender_label else 148)) - len(prefix.encode("utf-8")) - len(telemetry.encode("utf-8"))
-        max_chars = max(40, budget - 2)
-        who = sender_label or "User"
+        budget = (116 if is_room_pkt else (124 if sender_label else 148)) - len(prefix.encode("utf-8")) - len(telemetry.encode("utf-8"))
+        max_chars = max(36, budget - 2)
+        who = sender_label or "your station"
+        hop_note = "a direct zero-hop link" if hops == 0 else f"{hops} repeater hops"
+        fallbacks = [
+            f"{who} punched across {hop_note} at {snr_str} without dropping a single bit.",
+            f"Loud and clear copy from {who} over {hop_note} with {snr_str} SNR.",
+            f"{who} made it through {hop_note} cleanly at {snr_str} SNR.",
+            f"Telemetry locked for {who} via {hop_note} reading {snr_str} SNR.",
+            f"Solid radio check from {who} across {hop_note} at {snr_str}.",
+            f"Decoded {who} on the first pass over {hop_note} with {snr_str} SNR.",
+        ]
         q = await _snark_quip(
-            f"{who} sent a radio test ({hops} hops, SNR {snr_str}, RSSI {rssi_str}). Write ONE complete, witty sentence (around {max_chars - 10} to {max_chars} characters, max 16 words) in your active character personality. No emojis, no hashtags, no parentheses.",
-            [
-                "Signal survived the trip intact across the airwaves.",
-                "RF check passed loud and clear on the first try.",
-                "Packet decoded cleanly without a single dropped bit.",
-                "Test copy solid—your radio link is working nicely.",
-            ],
-            cmd_kind="test",
+            f"Station {who} just ran an RF test over {hop_note} with SNR {snr_str} and RSSI {rssi_str}. Write ONE completely unique, witty single sentence ({max_chars - 12} to {max_chars} chars) referencing {who} and those exact signal stats in your active character personality. Never reuse past phrasing or mention honesty settings. No emojis, no hashtags, no parentheses.",
+            fallbacks,
+            cmd_kind="test_unique",
         )
         q = re.sub(r"\s+", " ", str(q or "")).strip()
         if budget >= 12 and q:
