@@ -3383,26 +3383,25 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
         rx_time = datetime.now().astimezone().strftime("%I:%M:%S%p").lstrip("0")
         prefix = f"@[{sender_label}] " if sender_label else ""
         telemetry = f" {hops} hops SNR: {snr_str} RSSI: {rssi_str} Rx: {rx_time}"
-
-        is_room_pkt = (packet.get("txt_type") == 2) or ("signature" in packet)
         budget = (116 if is_room_pkt else (124 if sender_label else 148)) - len(prefix.encode("utf-8")) - len(telemetry.encode("utf-8"))
         max_chars = max(36, budget - 2)
-        who = sender_label or "a local station"
         hop_note = "direct zero-hop RF" if hops == 0 else f"{hops} repeater hops"
         fallbacks = [
-            f"Clean copy across {hop_note} with {snr_str} SNR to spare.",
-            f"Punched right through {hop_note} at {snr_str} SNR.",
-            f"Signal survived {hop_note} intact at {snr_str} SNR.",
-            f"Solid RF lock over {hop_note} reading {snr_str} SNR.",
-            f"Decoded cleanly on first pass via {hop_note} at {snr_str}.",
-            f"Airwaves cooperated nicely across {hop_note} at {snr_str}.",
+            "Your signal survived the trip across the airwaves intact.",
+            "RF check passed loud and clear on the first try.",
+            "Packet decoded cleanly without a single dropped bit.",
+            "Airwaves cooperated nicely—your radio link is solid.",
+            "Clean copy on my end; your antenna is earning its keep.",
         ]
         q = await _snark_quip(
-            f"Station '{who}' ran an RF test over {hop_note} (SNR {snr_str}, RSSI {rssi_str}). Write ONE punchy, complete witty sentence (6 to 10 words, strictly under {max_chars - 6} characters) inspired by their vibe and signal stats in your active character personality. Do NOT include their name '{who}'. No quotes, emojis, hashtags, or parentheses.",
+            f"An operator ran an RF test ({hop_note}, SNR {snr_str}, RSSI {rssi_str}). Write ONE punchy, complete witty sentence (6 to 10 words, under {max_chars - 6} chars) reacting to signal quality in your active character personality. Do NOT repeat hop count, SNR, RSSI, or any username. No quotes, emojis, hashtags, or parentheses.",
             fallbacks,
             cmd_kind="test_unique",
         )
         q = re.sub(r"\s+", " ", str(q or "")).replace('"', "").strip()
+        stem = re.sub(r"[^a-z0-9]", "", str(sender_label or "").lower())[:4]
+        if len(stem) >= 4 and stem in q.lower():
+            q = random.choice(fallbacks)
         if budget >= 12 and q:
             while len(q.encode("utf-8")) > budget and " " in q:
                 q = q.rsplit(" ", 1)[0].rstrip(".,;:!?-")
