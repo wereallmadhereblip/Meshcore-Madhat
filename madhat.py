@@ -3380,9 +3380,9 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
                     break
         snr_str = f"{snr} dB" if snr not in (None, "", "N/A") else "N/A"
         rssi_str = f"{rssi} dBm" if rssi not in (None, "", "N/A") else "N/A"
-        rx_time = datetime.now().astimezone().strftime("%H:%M:%S")
+        rx_time = datetime.now().astimezone().strftime("%I:%M:%S%p").lstrip("0")
         prefix = f"@[{sender_label}] " if sender_label else ""
-        telemetry = f" | {node_hex} ({hops} hops) | SNR: {snr_str} | RSSI: {rssi_str} | Rx: {rx_time}"
+        telemetry = f"  {hops} hops SNR: {snr_str} RSSI: {rssi_str} Rx: {rx_time}"
 
         is_room_pkt = (packet.get("txt_type") == 2) or ("signature" in packet)
         budget = (116 if is_room_pkt else (132 if sender_label else 148)) - len(prefix.encode("utf-8")) - len(telemetry.encode("utf-8"))
@@ -3408,7 +3408,7 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
                 if len((q + ".").encode("utf-8")) <= budget:
                     q += "."
             return SingleMessage(f"{prefix}{q}{telemetry}")
-        return SingleMessage(f"{prefix}| {node_hex} ({hops} hops) | SNR: {snr_str} | RSSI: {rssi_str} | Rx: {rx_time}".lstrip("| "))
+        return SingleMessage(f"{prefix}{hops} hops SNR: {snr_str} RSSI: {rssi_str} Rx: {rx_time}".strip())
 
     if cmd == "path":
         q = await _snark_quip(
