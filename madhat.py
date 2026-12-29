@@ -3321,9 +3321,71 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
             cmd_kind="ping",
         )
         return SingleMessage(q)
-    if cmd == "path" or cmd == "test" or cmd.startswith("test "):
+    if cmd == "test" or cmd.startswith("test "):
+        node_hex = ""
+        for cand in (
+            info.get("pubkey_prefix"),
+            info.get("public_key"),
+            packet.get("pubkey_prefix"),
+            packet.get("public_key"),
+            packet.get("from"),
+            packet.get("sender_id"),
+        ):
+            if cand:
+                s_hex = re.sub(r"[^0-9a-fA-F]", "", str(cand))
+                if len(s_hex) >= 4:
+                    node_hex = s_hex[:4].lower()
+                    break
+        if not node_hex:
+            for k, entry in app_state.get("contacts", {}).items():
+                c = entry.get("contact", entry) if isinstance(entry, dict) else {}
+                nm = str(c.get("adv_name") or c.get("name") or "").strip()
+                if nm and nm.lower() == str(sender_label).strip().lower():
+                    pk = re.sub(r"[^0-9a-fA-F]", "", str(c.get("public_key") or k))
+                    if len(pk) >= 4:
+                        node_hex = pk[:4].lower()
+                        break
+        if not node_hex:
+            node_hex = "0000"
+
+        rssi = info.get("rssi", packet.get("RSSI", packet.get("rssi")))
+        if rssi is None:
+            for log in reversed(_RECENT_RX_LOGS):
+                if time.time() - log.get("_ts", 0) <= 5.0 and log.get("rssi") is not None:
+                    rssi = log.get("rssi")
+                    break
+        snr_str = f"{snr} dB" if snr not in (None, "", "N/A") else "N/A"
+        rssi_str = f"{rssi} dBm" if rssi not in (None, "", "N/A") else "N/A"
+        rx_time = datetime.now().astimezone().strftime("%H:%M:%S")
+        prefix = f"@[{sender_label}] "
+        telemetry = f" | ack | {node_hex} ({hops} hops) | SNR: {snr_str} | RSSI: {rssi_str} | Received at: {rx_time}"
+
         q = await _snark_quip(
-            f"{sender_label} ran a radio {cmd.split()[0]} trace ({hops} hops). Write ONE super-short 5-to-9-word witty line in your active character personality without any numbers or emojis. Never use the word enthusiasm.",
+            f"{sender_label} sent a radio test ({hops} hops, SNR {snr_str}, RSSI {rssi_str}). Write ONE ultra-short witty remark (4 to 8 words max) in your active character personality. No emojis, no hashtags, no parentheses.",
+            [
+                "Signal survived the trip intact.",
+                "RF check passed loud and clear.",
+                "Packet decoded cleanly on first try.",
+                "Test copy solid across the airwaves.",
+            ],
+            cmd_kind="test",
+        )
+        q = re.sub(r"\s+", " ", str(q or "")).strip()
+        budget = 136 - len(prefix.encode("utf-8")) - len(telemetry.encode("utf-8"))
+        if budget >= 12 and q:
+            while len(q.encode("utf-8")) > budget and " " in q:
+                q = q.rsplit(" ", 1)[0].rstrip(".,;:!?-")
+            if len(q.encode("utf-8")) > budget:
+                q = q[:budget].rstrip(".,;:!?-")
+            if q and q[-1] not in ".!?":
+                if len((q + ".").encode("utf-8")) <= budget:
+                    q += "."
+            return SingleMessage(f"{prefix}{q}{telemetry}")
+        return SingleMessage(f"ack @[{sender_label}] | {node_hex} ({hops} hops) | SNR: {snr_str} | RSSI: {rssi_str} | Received at: {rx_time}")
+
+    if cmd == "path":
+        q = await _snark_quip(
+            f"{sender_label} ran a radio path trace ({hops} hops). Write ONE super-short 5-to-9-word witty line in your active character personality without any numbers or emojis. Never use the word enthusiasm.",
             [
                 "Trace logged—here is your RF path:",
                 "Signal survived; routing receipts below:",
@@ -3339,7 +3401,6 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
         header = f"@[{sender_label}] {q}"
         if hops == 0 or not hex_hops:
             return SingleMessage(f"{header}\nDirect (0 hops | SNR {snr})")
-        # Fit personality header + all hops cleanly inside at most 2 MeshCore packets (~212 bytes total)
         max_total_bytes = 212
         raw_entries = []
         for hx in hex_hops:
