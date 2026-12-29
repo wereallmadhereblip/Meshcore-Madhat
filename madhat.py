@@ -3341,6 +3341,9 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
             ],
             cmd_kind="ping",
         )
+        q = re.sub(r"\s+", " ", str(q or "")).strip()
+        if q and q[-1] not in ".!?":
+            q += "."
         return SingleMessage(q)
     if cmd == "test" or cmd.startswith("test "):
         node_hex = ""
@@ -3381,7 +3384,7 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
         prefix = f"@[{sender_label}] " if sender_label else ""
         telemetry = f" | {node_hex} ({hops} hops) | SNR: {snr_str} | RSSI: {rssi_str} | Rx: {rx_time}"
 
-        budget = (145 if sender_label else 158) - len(prefix.encode("utf-8")) - len(telemetry.encode("utf-8"))
+        budget = (135 if sender_label else 148) - len(prefix.encode("utf-8")) - len(telemetry.encode("utf-8"))
         max_chars = max(40, budget - 2)
         who = sender_label or "User"
         q = await _snark_quip(
@@ -5128,6 +5131,11 @@ async def auto_relogin_saved_rooms(only_pk: str = ""):
         rname = display_name(pk_norm, entry)
         try:
             async with paced_hardware_lock():
+                if hasattr(commands, "add_contact"):
+                    try:
+                        await asyncio.wait_for(commands.add_contact(contact), timeout=3.0)
+                    except Exception:
+                        pass
                 if hasattr(commands, "reset_path") and contact.get("public_key") and int(contact.get("out_path_len") or -1) > 0:
                     try:
                         await asyncio.wait_for(commands.reset_path(contact["public_key"]), timeout=3.0)
@@ -5265,7 +5273,7 @@ async def connect_hardware():
                 app_state["_room_sync_loop_started"] = True
                 async def _room_sync_keepalive():
                     while True:
-                        await asyncio.sleep(30)
+                        await asyncio.sleep(300)
                         try:
                             r_pws = app_config.get("room_passwords") or {}
                             synced = app_state.get("synced_rooms") or set()
@@ -11581,12 +11589,7 @@ async def manage_contact_handler(request):
                                 await asyncio.sleep(0.5)
                             except Exception:
                                 pass
-                        if hasattr(commands, "send_logout"):
-                            try:
-                                await asyncio.wait_for(commands.send_logout(contact), timeout=3.0)
-                                await asyncio.sleep(0.8)
-                            except Exception:
-                                pass
+                        pass
                     if attempt == 2 and hasattr(commands, "send_login_sync"):
                         try:
                             event = await _do_login(password, wait_sec=16)
@@ -11621,9 +11624,22 @@ async def manage_contact_handler(request):
                 return web.json_response({"error": err_msg}, status=401)
 
             payload = event.payload if isinstance(event.payload, dict) else {}
+            if peer_type == 3:
+                pk_full = str(contact.get("public_key") or data.get("target") or "").strip().lower()
+                if pk_full:
+                    app_state.setdefault("synced_rooms", set()).add(pk_full)
+                    r_pws = app_config.setdefault("room_passwords", {})
+                    if r_pws.get(pk_full) != password:
+                        r_pws[pk_full] = password
+                        try:
+                            write_app_config(app_config)
+                        except Exception:
+                            pass
+                log_to_dash(f"Room Server login to {name} (admin={payload.get('is_admin')})")
+                return web.json_response({"ok": True, "is_admin": bool(payload.get("is_admin"))})
             if payload.get("is_admin") is False:
                 return web.json_response({"error": "Authenticated as Guest only (not Admin). Enter the Admin password."}, status=403)
-            if peer_type == 3:
+            if False:
                 pk_full = str(contact.get("public_key") or data.get("target") or "").strip().lower()
                 if pk_full:
                     app_state.setdefault("synced_rooms", set()).add(pk_full)
