@@ -3297,7 +3297,17 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
     hops = len(hex_hops)
     snr = info.get("snr", packet.get("SNR", packet.get("snr", "N/A")))
     now_str = datetime.now().astimezone().strftime("%I:%M:%S %p %Z")
-    if cmd == "sysenergy":
+    if cmd == "sysenergy" or cmd.startswith("sysenergy "):
+        arg = cmd[9:].strip()
+        if arg == "yesterday":
+            y_str = time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400))
+            hist = _load_fnb58_history() if "_load_fnb58_history" in globals() else {}
+            y_entry = (hist.get("days") or {}).get(y_str) or {}
+            wh_val = float(y_entry.get("daily_wh") or 0.0)
+            return SingleMessage(f"Yesterday: {round(wh_val)} wh")
+        if arg == "total":
+            tot_val = float(fnb58_state.get("total_wh") or 0.0) if "fnb58_state" in globals() else 0.0
+            return SingleMessage(f"Total: {round(tot_val)} wh")
         today = time.strftime("%Y-%m-%d")
         if "fnb58_state" in globals() and isinstance(fnb58_state, dict):
             if fnb58_state.get("day_key") != today:
@@ -3368,21 +3378,23 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
         snr_str = f"{snr} dB" if snr not in (None, "", "N/A") else "N/A"
         rssi_str = f"{rssi} dBm" if rssi not in (None, "", "N/A") else "N/A"
         rx_time = datetime.now().astimezone().strftime("%H:%M:%S")
-        prefix = f"@[{sender_label}] "
-        telemetry = f" | ack | {node_hex} ({hops} hops) | SNR: {snr_str} | RSSI: {rssi_str} | Received at: {rx_time}"
+        prefix = f"@[{sender_label}] " if sender_label else ""
+        telemetry = f" | {node_hex} ({hops} hops) | SNR: {snr_str} | RSSI: {rssi_str} | Rx: {rx_time}"
 
+        budget = (145 if sender_label else 158) - len(prefix.encode("utf-8")) - len(telemetry.encode("utf-8"))
+        max_chars = max(40, budget - 2)
+        who = sender_label or "User"
         q = await _snark_quip(
-            f"{sender_label} sent a radio test ({hops} hops, SNR {snr_str}, RSSI {rssi_str}). Write ONE ultra-short witty remark (4 to 8 words max) in your active character personality. No emojis, no hashtags, no parentheses.",
+            f"{who} sent a radio test ({hops} hops, SNR {snr_str}, RSSI {rssi_str}). Write ONE complete, witty sentence (around {max_chars - 10} to {max_chars} characters, max 16 words) in your active character personality. No emojis, no hashtags, no parentheses.",
             [
-                "Signal survived the trip intact.",
-                "RF check passed loud and clear.",
-                "Packet decoded cleanly on first try.",
-                "Test copy solid across the airwaves.",
+                "Signal survived the trip intact across the airwaves.",
+                "RF check passed loud and clear on the first try.",
+                "Packet decoded cleanly without a single dropped bit.",
+                "Test copy solid—your radio link is working nicely.",
             ],
             cmd_kind="test",
         )
         q = re.sub(r"\s+", " ", str(q or "")).strip()
-        budget = 136 - len(prefix.encode("utf-8")) - len(telemetry.encode("utf-8"))
         if budget >= 12 and q:
             while len(q.encode("utf-8")) > budget and " " in q:
                 q = q.rsplit(" ", 1)[0].rstrip(".,;:!?-")
@@ -3392,7 +3404,7 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
                 if len((q + ".").encode("utf-8")) <= budget:
                     q += "."
             return SingleMessage(f"{prefix}{q}{telemetry}")
-        return SingleMessage(f"ack @[{sender_label}] | {node_hex} ({hops} hops) | SNR: {snr_str} | RSSI: {rssi_str} | Received at: {rx_time}")
+        return SingleMessage(f"{prefix}| {node_hex} ({hops} hops) | SNR: {snr_str} | RSSI: {rssi_str} | Rx: {rx_time}".lstrip("| "))
 
     if cmd == "path":
         q = await _snark_quip(
@@ -3987,7 +3999,7 @@ async def handle_incoming_message(event):
         return
     _dm_sid = f"{resolved_sender}:{room_sender}" if room_sender else sender
     _probe_sender = room_sender if (_is_room and room_sender) else str(sender)
-    reply = None if str(_dm_sid).lower() in PENDING_PERSONALITY_MENU else await handle_mesh_probe(query_text, _probe_sender, packet, info)
+    reply = None if str(_dm_sid).lower() in PENDING_PERSONALITY_MENU else await handle_mesh_probe(query_text, _probe_sender if _is_room else "", packet, info)
     if reply is None:
         reply = await generate_ai_response(_dm_sid, query_text)
     if _is_room and room_sender and reply:
