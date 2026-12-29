@@ -4353,8 +4353,60 @@ def _parse_raw_rf_advert(payload):
         adv_name = bytes(raw[idx:]).partition(b"\x00")[0].decode("utf-8", errors="ignore").strip()
     return {"public_key": pk, "adv_name": adv_name, "type": adv_type, "out_path_len": hops}
 
+_UNFOLLOWED_CHANNELS = {}
+
+def _record_unfollowed_rf_packet(payload: dict, observer: str = "Local RF"):
+    if not isinstance(payload, dict):
+        return
+    raw_hex = payload.get("raw_hex")
+    if isinstance(raw_hex, str) and len(raw_hex) > 4:
+        try:
+            raw = bytes.fromhex(raw_hex.replace(" ", ""))[2:]
+        except ValueError:
+            return
+    else:
+        raw = payload.get("raw") or payload.get("data") or payload.get("packet") or payload.get("payload")
+        if isinstance(raw, str):
+            try:
+                raw = bytes.fromhex(raw.replace(" ", ""))
+            except ValueError:
+                return
+    if not isinstance(raw, (bytes, bytearray)) or len(raw) < 4:
+        return
+    b0, b1 = tuple(raw[:2])
+    ptype = (b0 >> 2) & 0x0F
+    if ptype != 5:
+        return
+    hlen = (b1 >> 6) + 1
+    hops = b1 & 0x3F
+    idx = 2 + hops * hlen
+    if len(raw) <= idx:
+        return
+    ch_hash = f"{raw[idx]:02X}"
+    followed_hashes = set()
+    for cid, ch in (app_state.get("channels") or {}).items():
+        nm = display_name(str(cid), ch).strip().lower().lstrip("#")
+        if nm:
+            followed_hashes.add(hashlib.sha256(f"#{nm}".encode("utf-8")).hexdigest()[:2].upper())
+    if ch_hash in followed_hashes:
+        return
+    now_ts = time.time()
+    rec = _UNFOLLOWED_CHANNELS.get(ch_hash)
+    if rec is None:
+        if len(_UNFOLLOWED_CHANNELS) >= 100:
+            oldest = min(_UNFOLLOWED_CHANNELS, key=lambda k: _UNFOLLOWED_CHANNELS[k].get("last_ts", 0))
+            _UNFOLLOWED_CHANNELS.pop(oldest, None)
+        rec = {"hash": ch_hash, "count": 0, "last_seen": "", "last_ts": 0.0, "observer": observer}
+        _UNFOLLOWED_CHANNELS[ch_hash] = rec
+    rec["count"] += 1
+    rec["last_ts"] = now_ts
+    rec["last_seen"] = datetime.now().strftime("%I:%M:%S %p")
+    rec["observer"] = observer
+
 async def handle_advertisement(event):
     payload = event.payload if isinstance(event.payload, dict) else {}
+    _record_unfollowed_rf_packet(payload, "Local RF")
+
     parsed = _parse_raw_rf_advert(payload)
     if parsed:
         payload = {**payload, **{k: v for k, v in parsed.items() if v not in ("", None)}}
@@ -11321,8 +11373,22 @@ async def livemap_feed_handler(request):
         "meshtastic", "mesh", "echo", "radio", "3dprinting", "sports", "news", "alerts", "ham"
     ]
     hash_to_tag = {hashlib.sha256(f"#{t}".encode("utf-8")).hexdigest()[:2].upper(): f"#{t}" for t in known_tags}
+    followed_hashes = {hashlib.sha256(f"#{nm}".encode("utf-8")).hexdigest()[:2].upper() for nm in followed_names if nm}
     unfollowed_map = {}
+    for hk, rec in list(_UNFOLLOWED_CHANNELS.items()):
+        if hk in followed_hashes:
+            continue
+        disp = hash_to_tag.get(hk[:2]) or f"Channel #{hk}"
+        unfollowed_map[hk] = {**rec, "name": disp}
     for item in list(dbg_res.get("items") or []):
+        prev = item.get("payload_preview")
+        if isinstance(prev, str) and "raw" in prev:
+            try:
+                pobj = json.loads(prev)
+                if isinstance(pobj, dict) and pobj.get("raw"):
+                    _record_unfollowed_rf_packet({"raw": pobj["raw"]}, str(item.get("observer") or "MQTT"))
+            except Exception:
+                pass
         pt = str(item.get("packet_type") or "")
         raw_ch = ""
         if pt.startswith("CHAN #"):
