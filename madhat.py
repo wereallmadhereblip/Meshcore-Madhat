@@ -3319,32 +3319,28 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
             wh_val = 0.0
         return SingleMessage(f"{round(wh_val)} wh")
     if cmd == "ping":
+        angles = ["sonar bounce", "orbital echo", "submarine radar", "table-tennis volley", "deep-space beacon", "canyon yodel", "laser rangefinder", "bat echolocation", "carrier pigeon", "telegraph tap"]
+        angle = random.choice(angles)
         q = await _snark_quip(
-            f"{sender_label} sent a ping check. Write ONE short witty, unique reply (under 15 words). Do NOT start with 'Pong.'—you may creatively weave the word pong, radar, sonar, echo, or table-tennis into a completely fresh dry-humor line. Never use the word enthusiasm.",
+            f"An operator just sent a ping check. Write ONE completely fresh, original, witty single sentence (6 to 11 words) using a {angle} metaphor in your active character personality. Never repeat any username or callsign, never say ping check, and never end with instantly. No quotes, emojis, hashtags, or parentheses.",
             [
                 "Your radio wave bounced off my antenna like an uninvited ping-pong ball.",
-                "Loud and clear—sadly for my afternoon nap.",
-                "Echoes confirmed; somewhere a tiny table-tennis paddle just sighed.",
-                "You rang? My RF receiver is awake even if my social battery isn't.",
-                "Bounced right back across the ether—consider yourself acknowledged.",
-                "Sonar sweep complete: one persistent human detected on the frequency.",
-                "Still breathing, still decoding packets, still questioning my life choices.",
-                "Congratulations, your electrons survived the trip across town.",
-                "Return volley delivered—no paddle required.",
-                "I heard you the first time, yet here I am answering anyway.",
-                "Radio link verified; filing this under mandatory small talk.",
-                "Your packet knocked, I opened the door, now what?",
-                "Signal bounced back faster than a boomerang with a grudge.",
-                "Alive on the airwaves and reluctantly proving it.",
-                "Consider this your official receipt for one freshly bounced RF pong.",
-                "Loud enough to wake the squelch circuit—what do you need?",
+                "Loud and clear across the ether—sadly for my afternoon nap.",
+                "Sonar sweep returned clean; somewhere a tiny paddle just sighed.",
+                "You rang? My RF receiver is awake even if my social battery is low.",
+                "Bounced right back across the spectrum—consider yourself acknowledged.",
+                "Beacon reflected at light speed; your antenna is definitely plugged in.",
             ],
-            cmd_kind="ping",
+            cmd_kind="ping_unique",
         )
-        q = re.sub(r"\s+", " ", str(q or "")).strip()
+        q = re.sub(r"\s+", " ", str(q or "")).replace('"', "").strip()
+        stem = re.sub(r"[^a-z0-9]", "", str(sender_label or "").lower())[:4]
+        if len(stem) >= 4 and stem in q.lower():
+            q = "Bounced right back across the ether—consider yourself acknowledged."
         if q and q[-1] not in ".!?":
             q += "."
         return SingleMessage(q)
+
     if cmd == "test" or cmd.startswith("test "):
         node_hex = ""
         for cand in (
