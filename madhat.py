@@ -1068,6 +1068,9 @@ def get_chat_metadata(target_type, target):
     metadata = chat_metadata.get(key, {})
     last_read = float(metadata.get("last_read_ts") or 0)
     msgs = chat_history.get(key, [])
+    if last_read <= 0 and msgs:
+        last_read = max((float(m.get("sort_timestamp") or 0) for m in msgs), default=time.time())
+        chat_metadata.setdefault(key, {})["last_read_ts"] = last_read
     unread = 0
     for msg in msgs:
         if msg.get("direction") == "outgoing":
@@ -9986,12 +9989,11 @@ async def chat_history_handler(request):
     key = chat_key(target_type, target)
     messages = chat_history.get(key, [])
     if request.query.get("mark_read") == "1":
-        latest_ts = max((float(m.get("sort_timestamp") or 0) for m in messages), default=0.0)
-        if latest_ts > 0:
-            meta = chat_metadata.setdefault(key, {})
-            if latest_ts > float(meta.get("last_read_ts") or 0):
-                meta["last_read_ts"] = latest_ts
-                save_chat_store()
+        latest_ts = max([time.time()] + [float(m.get("sort_timestamp") or 0) for m in messages])
+        meta = chat_metadata.setdefault(key, {})
+        if latest_ts > float(meta.get("last_read_ts") or 0):
+            meta["last_read_ts"] = latest_ts
+            save_chat_store()
     if target_type == "channel":
         messages = [
             message for message in messages
