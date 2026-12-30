@@ -6746,7 +6746,12 @@ function renderNeighborLinks(){
       const snrVal=a.snr!=null?Number(a.snr):null,snrCol=snrVal==null?'#94a3b8':(snrVal>=5?'#34d399':(snrVal>=-5?'#fbbf24':'#f87171'));
       const rssiVal=a.rssi!=null?Number(a.rssi):null,twoWay=nb?`${nb.we_hear} / ${nb.they_hear_us}`:'—';
       const tr=document.createElement('tr');tr.style.cssText='border-bottom:1px solid rgba(30,41,59,0.65)';
-      tr.innerHTML=`<td style="padding:7px 8px;font-weight:600;color:#60a5fa">${nm.replace(/</g,'&lt;')}</td><td style="padding:7px 8px;text-align:right;color:#e2e8f0">${hopsTxt}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${snrCol}">${snrVal!=null?snrVal.toFixed(2)+' dB':'—'}</td><td style="padding:7px 8px;text-align:right;color:#e2e8f0">${rssiVal!=null?rssiVal+' dBm':'—'}</td><td style="padding:7px 8px;text-align:right;color:#cbd5e1">${twoWay}</td><td style="padding:7px 8px;text-align:right;color:#94a3b8">${fmtAgo(a.last_heard)}</td>`;
+      const tdNode=document.createElement('td');tdNode.style.cssText='padding:7px 8px;font-weight:600;color:#60a5fa;display:flex;align-items:center;gap:8px';
+      const av=typeof nodeRoleAvatar==='function'?nodeRoleAvatar({id:a.id||a.public_key||nm,name:nm,type:a.type},true):null;
+      if(av){av.style.width='22px';av.style.height='22px';av.style.fontSize='11px';av.style.flexShrink='0';tdNode.appendChild(av);}
+      const nmSpan=document.createElement('span');nmSpan.textContent=nm;tdNode.appendChild(nmSpan);
+      tr.appendChild(tdNode);
+      tr.insertAdjacentHTML('beforeend',`<td style="padding:7px 8px;text-align:right;color:#e2e8f0">${hopsTxt}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${snrCol}">${snrVal!=null?snrVal.toFixed(2)+' dB':'—'}</td><td style="padding:7px 8px;text-align:right;color:#e2e8f0">${rssiVal!=null?rssiVal+' dBm':'—'}</td><td style="padding:7px 8px;text-align:right;color:#cbd5e1">${twoWay}</td><td style="padding:7px 8px;text-align:right;color:#94a3b8">${fmtAgo(a.last_heard)}</td>`);
       tbody.appendChild(tr);
     });
     return;
@@ -9914,7 +9919,7 @@ async def peers_handler(request):
         })
     return web.json_response({
         "nodes": nodes,
-        "incoming_adverts": list(reversed(incoming_advert_events)) or sorted(discovered_nodes_by_key.values(), key=lambda x: int(x.get("last_heard") or 0), reverse=True)[:15],
+        "incoming_adverts": (lambda _m: [ _m.setdefault(str(x.get("public_key") or x.get("id") or "").lower(), x) for x in list(reversed(incoming_advert_events)) + sorted(discovered_nodes_by_key.values(), key=lambda d: int(d.get("last_heard") or 0), reverse=True) if str(x.get("public_key") or x.get("id") or "").lower() not in _m ] and sorted(_m.values(), key=lambda d: int(d.get("last_heard") or 0), reverse=True)[:250])({}),
         "discovered_nodes": sorted(discovered_nodes_by_key.values(), key=lambda x: int(x.get("last_heard") or 0), reverse=True),
         "channels": [
             {
