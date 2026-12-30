@@ -4486,13 +4486,21 @@ async def handle_advertisement(event):
         ),
         f"Node {public_key[:8]}",
     )
+    _adv_snr = payload.get("snr", payload.get("SNR"))
+    _adv_rssi = payload.get("rssi", payload.get("RSSI"))
+    if _adv_snr is None or _adv_rssi is None:
+        for _rl in reversed(_RECENT_RX_LOGS):
+            if time.time() - _rl.get("_ts", 0) <= 3.0:
+                if _adv_snr is None and _rl.get("snr") is not None: _adv_snr = _rl.get("snr")
+                if _adv_rssi is None and _rl.get("rssi") is not None: _adv_rssi = _rl.get("rssi")
+                break
     rec = {
-        "id": node_id,
-        "public_key": public_key,
-        "name": name,
+        "id": node_id, "public_key": public_key, "name": name,
         "type": payload.get("type") or payload.get("adv_type") or contact.get("type") or prev.get("type"),
         "last_heard": received_at,
         "hops": contact.get("out_path_len", payload.get("out_path_len", prev.get("hops"))),
+        "snr": _adv_snr if _adv_snr is not None else prev.get("snr"),
+        "rssi": _adv_rssi if _adv_rssi is not None else prev.get("rssi"),
     }
     discovered_nodes_by_key[public_key] = rec
     save_discovered_nodes()
@@ -6634,6 +6642,7 @@ async function refreshLiveMapFeeds(){
       if(Array.isArray(pd.nodes)){mapNodes=pd.nodes;lmFeedData.saved_nodes=pd.nodes;}
       if(Array.isArray(pd.channels))meshChannels=pd.channels;
       let advList=pd.incoming_adverts||pd.adverts||[];
+      lmFeedData.incoming_adverts=Array.isArray(advList)?advList:[];
       if(Array.isArray(advList)&&advList.length){
         let existing=lmFeedData.rx_items||[];
         let advItems=advList.map(a=>({
@@ -6699,22 +6708,52 @@ function renderUnfollowedChannels(){
     grid.appendChild(card);
   });
 }
+let nbAdvMode='adverts';
+function setNbAdvMode(m){
+  nbAdvMode=m;
+  const bA=document.getElementById('nb-mode-adverts'),bL=document.getElementById('nb-mode-links');
+  if(bA){bA.style.background=m==='adverts'?'#2563eb':'transparent';bA.style.color=m==='adverts'?'#fff':'#94a3b8';}
+  if(bL){bL.style.background=m==='links'?'#2563eb':'transparent';bL.style.color=m==='links'?'#fff':'#94a3b8';}
+  renderNeighborLinks();
+}
+function fmtAgo(ts){
+  const s=Math.max(0,Math.floor(Date.now()/1000-Number(ts||0)));
+  if(!ts||s>86400*90)return '—';
+  if(s<60)return s+'s ago';
+  if(s<3600)return Math.floor(s/60)+'m ago';
+  if(s<86400)return Math.floor(s/3600)+'h ago';
+  return Math.floor(s/86400)+'d ago';
+}
 function renderNeighborLinks(){
-  const tbody=document.getElementById('lm-neighbors-tbody');
-  const badge=document.getElementById('lm-neighbors-badge');
-  const rows=Array.isArray(lmFeedData.neighbor_links)?lmFeedData.neighbor_links:[];
-  if(badge)badge.textContent=rows.length?`(${rows.length})`:'';
+  const thead=document.getElementById('lm-neighbors-thead'),tbody=document.getElementById('lm-neighbors-tbody'),badge=document.getElementById('lm-neighbors-badge');
+  const q=(document.getElementById('lm-nb-search')?.value||'').trim().toLowerCase();
+  const advs=Array.isArray(lmFeedData.incoming_adverts)?lmFeedData.incoming_adverts:[],links=Array.isArray(lmFeedData.neighbor_links)?lmFeedData.neighbor_links:[];
+  if(badge)badge.textContent=(advs.length||links.length)?`(${advs.length})`: '';
   if(!tbody)return;
   tbody.replaceChildren();
-  if(!rows.length){
-    tbody.innerHTML='<tr><td colspan="6" style="padding:12px;color:#8b9bb4">No two-way neighbor link statistics collected yet.</td></tr>';
+  const linkByKey={};
+  links.forEach(nb=>{if(nb.id)linkByKey[String(nb.id).toLowerCase()]=nb;if(nb.name)linkByKey[String(nb.name).toLowerCase()]=nb;});
+  if(nbAdvMode==='adverts'){
+    if(thead)thead.innerHTML='<tr style="border-bottom:1px solid #1e293b;color:#8b9bb4;text-align:left"><th style="padding:6px 8px">Node</th><th style="padding:6px 8px;text-align:right">Hops</th><th style="padding:6px 8px;text-align:right">SNR (dB)</th><th style="padding:6px 8px;text-align:right">RSSI (dBm)</th><th style="padding:6px 8px;text-align:right">2-Way Link</th><th style="padding:6px 8px;text-align:right">Heard</th></tr>';
+    const filtered=q?advs.filter(a=>String(a.name||a.id||'').toLowerCase().includes(q)):advs;
+    if(!filtered.length){tbody.innerHTML='<tr><td colspan="6" style="padding:12px;color:#8b9bb4">No incoming adverts recorded yet.</td></tr>';return;}
+    filtered.forEach(a=>{
+      const nm=String(a.name||a.id||'Node'),nb=linkByKey[String(a.public_key||'').toLowerCase()]||linkByKey[nm.toLowerCase()];
+      const hopsTxt=(a.hops!=null&&Number(a.hops)>=0)?(Number(a.hops)===0?'0 (Direct)':String(a.hops)):'Flood';
+      const snrVal=a.snr!=null?Number(a.snr):null,snrCol=snrVal==null?'#94a3b8':(snrVal>=5?'#34d399':(snrVal>=-5?'#fbbf24':'#f87171'));
+      const rssiVal=a.rssi!=null?Number(a.rssi):null,twoWay=nb?`${nb.we_hear} / ${nb.they_hear_us}`:'—';
+      const tr=document.createElement('tr');tr.style.cssText='border-bottom:1px solid rgba(30,41,59,0.65)';
+      tr.innerHTML=`<td style="padding:7px 8px;font-weight:600;color:#60a5fa">${nm.replace(/</g,'&lt;')}</td><td style="padding:7px 8px;text-align:right;color:#e2e8f0">${hopsTxt}</td><td style="padding:7px 8px;text-align:right;font-weight:700;color:${snrCol}">${snrVal!=null?snrVal.toFixed(2)+' dB':'—'}</td><td style="padding:7px 8px;text-align:right;color:#e2e8f0">${rssiVal!=null?rssiVal+' dBm':'—'}</td><td style="padding:7px 8px;text-align:right;color:#cbd5e1">${twoWay}</td><td style="padding:7px 8px;text-align:right;color:#94a3b8">${fmtAgo(a.last_heard)}</td>`;
+      tbody.appendChild(tr);
+    });
     return;
   }
+  if(thead)thead.innerHTML='<tr style="border-bottom:1px solid #1e293b;color:#8b9bb4;text-align:left"><th style="padding:6px 8px">#</th><th style="padding:6px 8px">Neighbor</th><th style="padding:6px 8px;text-align:right">We Hear</th><th style="padding:6px 8px;text-align:right">They Hear Us</th><th style="padding:6px 8px;text-align:right">Bottleneck</th><th style="padding:6px 8px;text-align:right">Distance (mi)</th></tr>';
+  const rows=q?links.filter(nb=>String(nb.name||nb.id||'').toLowerCase().includes(q)):links;
+  if(!rows.length){tbody.innerHTML='<tr><td colspan="6" style="padding:12px;color:#8b9bb4">No two-way neighbor link statistics collected yet.</td></tr>';return;}
   rows.forEach((nb,idx)=>{
-    const bn=Number(nb.bottleneck||0);
-    const dots=bn>=10?'<span style="color:#34d399">•••</span>':(bn>=3?'<span style="color:#fbbf24">••</span>':'<span style="color:#f87171">•</span>');
-    const tr=document.createElement('tr');
-    tr.style.cssText='border-bottom:1px solid rgba(30,41,59,0.65)';
+    const bn=Number(nb.bottleneck||0),dots=bn>=10?'<span style="color:#34d399">•••</span>':(bn>=3?'<span style="color:#fbbf24">••</span>':'<span style="color:#f87171">•</span>');
+    const tr=document.createElement('tr');tr.style.cssText='border-bottom:1px solid rgba(30,41,59,0.65)';
     tr.innerHTML=`<td style="padding:7px 8px;color:#8b9bb4">${idx+1}</td><td style="padding:7px 8px;font-weight:600;color:#60a5fa">${String(nb.name||nb.id).replace(/</g,'&lt;')}</td><td style="padding:7px 8px;text-align:right;color:#e2e8f0">${nb.we_hear}</td><td style="padding:7px 8px;text-align:right;color:#e2e8f0">${nb.they_hear_us}</td><td style="padding:7px 8px;text-align:right;font-weight:700">${bn} ${dots}</td><td style="padding:7px 8px;text-align:right;color:#cbd5e1">${nb.distance_mi!=null?nb.distance_mi.toFixed(1)+' mi':'—'}</td>`;
     tbody.appendChild(tr);
   });
@@ -8450,7 +8489,7 @@ ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
 </div>
 </main>
 <main id="openwebrx-view" class="view-panel page-view" hidden><section class="card" style="padding:14px"><div class="panel-heading" style="margin-bottom:10px"><div><span class="eyebrow">ON-DEMAND USB RTL-SDR WATERFALL &amp; DECODERS</span><h2>OpenWebRX+</h2></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button type="button" id="owrx-start-btn" onclick="startOpenWebRx()">Start OpenWebRX+</button><button type="button" class="secondary" id="owrx-stop-btn" onclick="stopOpenWebRx()">Stop &amp; Resume NOAA Alerts</button><a id="owrx-ext-link" href="#" target="_blank" rel="noopener" onclick="this.href='http://'+location.hostname+':8073/'" style="margin-left:6px;font-size:0.88rem">Open Full Tab (:8073) ↗</a></div></div><p id="owrx-status" class="settings-description" style="margin:0 0 10px">Stopped (0% CPU). Click <strong>Start OpenWebRX+</strong> to pause background NOAA SAME alerts and launch the live USB SDR waterfall &amp; decoders (admin login: <code>admin</code> / <code>meshcore</code>).</p><iframe id="owrx-frame" title="OpenWebRX+" style="width:100%;height:78vh;min-height:580px;border:1px solid rgba(255,255,255,0.14);border-radius:10px;background:#090d12" hidden></iframe></section></main>
-<main id="livemap-view" class="view-panel page-view" hidden><section class="card" style="padding:14px"><div class="panel-heading" style="margin-bottom:10px"><div><span class="eyebrow">REAL-TIME RF ROUTES · NODE WATCHER</span><h2>Live Map</h2></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><div id="lm-subtabs" style="display:inline-flex;gap:4px;background:#0b1220;padding:4px;border-radius:8px;border:1px solid #1e293b"><button type="button" class="lm-tab active" data-lmtab="map" onclick="switchLiveMapTab('map')">🗺 Map</button><button type="button" class="lm-tab secondary" data-lmtab="chatter" onclick="switchLiveMapTab('chatter')">💬 Chatter</button><button type="button" class="lm-tab secondary" data-lmtab="mynodes" onclick="switchLiveMapTab('mynodes')">📡 My Nodes</button><button type="button" class="lm-tab secondary" data-lmtab="unfollowed" onclick="switchLiveMapTab('unfollowed')">📻 Unfollowed Channels <span id="lm-unfollowed-badge"></span></button><button type="button" class="lm-tab secondary" data-lmtab="neighbors" onclick="switchLiveMapTab('neighbors')">🔗 Neighbors <span id="lm-neighbors-badge"></span></button></div><button type="button" class="secondary" onclick="reloadLiveMap();refreshLiveMapFeeds()">Reload</button><a id="livemap-ext-link" href="#" target="_blank" rel="noopener" onclick="this.href='http://'+location.hostname+':47320/'" style="margin-left:4px;font-size:0.88rem">Open Full Tab (:47320) ↗</a></div></div><div id="lm-pane-map"><iframe id="livemap-frame" title="MeshCore Live Map" style="width:100%;height:78vh;min-height:580px;border:1px solid rgba(255,255,255,0.14);border-radius:10px;background:#090d12"></iframe></div><div id="lm-pane-chatter" hidden><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><input id="lm-chatter-filter" placeholder="Filter area channel messages or sender..." oninput="renderLmChatter()" style="max-width:320px"><small id="lm-chatter-meta" style="color:#8b9bb4">Area channel messages from MQTT & local radio</small></div><div id="lm-chatter-list" style="display:flex;flex-direction:column;gap:8px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-mynodes" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><input id="lm-mynodes-search" placeholder="Filter by name or key..." oninput="renderLmMyNodes()" style="max-width:240px;min-height:30px;padding:4px 10px;font-size:12px"><select id="lm-mynodes-filter" onchange="renderLmMyNodes()" style="width:auto;min-height:30px;padding:4px 10px;font-size:12px"><option value="all">All Nodes</option><option value="watched">Watched</option><option value="favorites">Favorites</option></select><small id="lm-mynodes-hint" style="color:#8b9bb4">Showing all discovered nodes · Click Watch to monitor packet health.</small></div><span id="lm-watch-summary" style="font-size:12px;color:#38bdf8"></span></div><div id="lm-mynodes-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-unfollowed" hidden><div style="margin-bottom:10px"><strong style="font-size:13px">Channels heard I don't follow</strong><div style="font-size:11px;color:#8b9bb4">Active MeshCore channels detected over RF/MQTT that are not in your subscribed channel list.</div></div><div id="lm-unfollowed-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:8px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-neighbors" hidden><div style="max-height:72vh;overflow-y:auto;background:#090d12;border:1px solid #1e293b;border-radius:8px;padding:8px"><table style="width:100%;border-collapse:collapse;font:12px ui-monospace,monospace"><thead><tr style="border-bottom:1px solid #1e293b;color:#8b9bb4;text-align:left"><th style="padding:6px 8px">#</th><th style="padding:6px 8px">Neighbor</th><th style="padding:6px 8px;text-align:right">We Hear</th><th style="padding:6px 8px;text-align:right">They Hear Us</th><th style="padding:6px 8px;text-align:right">Bottleneck</th><th style="padding:6px 8px;text-align:right">Distance (mi)</th></tr></thead><tbody id="lm-neighbors-tbody"></tbody></table></div></div></section></main>
+<main id="livemap-view" class="view-panel page-view" hidden><section class="card" style="padding:14px"><div class="panel-heading" style="margin-bottom:10px"><div><span class="eyebrow">REAL-TIME RF ROUTES · NODE WATCHER</span><h2>Live Map</h2></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><div id="lm-subtabs" style="display:inline-flex;gap:4px;background:#0b1220;padding:4px;border-radius:8px;border:1px solid #1e293b"><button type="button" class="lm-tab active" data-lmtab="map" onclick="switchLiveMapTab('map')">🗺 Map</button><button type="button" class="lm-tab secondary" data-lmtab="chatter" onclick="switchLiveMapTab('chatter')">💬 Chatter</button><button type="button" class="lm-tab secondary" data-lmtab="mynodes" onclick="switchLiveMapTab('mynodes')">📡 My Nodes</button><button type="button" class="lm-tab secondary" data-lmtab="unfollowed" onclick="switchLiveMapTab('unfollowed')">📻 Unfollowed Channels <span id="lm-unfollowed-badge"></span></button><button type="button" class="lm-tab secondary" data-lmtab="neighbors" onclick="switchLiveMapTab('neighbors')">🔗 Neighbors &amp; Adverts <span id="lm-neighbors-badge"></span></button></div><button type="button" class="secondary" onclick="reloadLiveMap();refreshLiveMapFeeds()">Reload</button><a id="livemap-ext-link" href="#" target="_blank" rel="noopener" onclick="this.href='http://'+location.hostname+':47320/'" style="margin-left:4px;font-size:0.88rem">Open Full Tab (:47320) ↗</a></div></div><div id="lm-pane-map"><iframe id="livemap-frame" title="MeshCore Live Map" style="width:100%;height:78vh;min-height:580px;border:1px solid rgba(255,255,255,0.14);border-radius:10px;background:#090d12"></iframe></div><div id="lm-pane-chatter" hidden><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><input id="lm-chatter-filter" placeholder="Filter area channel messages or sender..." oninput="renderLmChatter()" style="max-width:320px"><small id="lm-chatter-meta" style="color:#8b9bb4">Area channel messages from MQTT & local radio</small></div><div id="lm-chatter-list" style="display:flex;flex-direction:column;gap:8px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-mynodes" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><input id="lm-mynodes-search" placeholder="Filter by name or key..." oninput="renderLmMyNodes()" style="max-width:240px;min-height:30px;padding:4px 10px;font-size:12px"><select id="lm-mynodes-filter" onchange="renderLmMyNodes()" style="width:auto;min-height:30px;padding:4px 10px;font-size:12px"><option value="all">All Nodes</option><option value="watched">Watched</option><option value="favorites">Favorites</option></select><small id="lm-mynodes-hint" style="color:#8b9bb4">Showing all discovered nodes · Click Watch to monitor packet health.</small></div><span id="lm-watch-summary" style="font-size:12px;color:#38bdf8"></span></div><div id="lm-mynodes-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-unfollowed" hidden><div style="margin-bottom:10px"><strong style="font-size:13px">Channels heard I don't follow</strong><div style="font-size:11px;color:#8b9bb4">Active MeshCore channels detected over RF/MQTT that are not in your subscribed channel list.</div></div><div id="lm-unfollowed-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:8px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-neighbors" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px"><div style="display:inline-flex;gap:4px;background:#0b1220;padding:3px;border-radius:7px;border:1px solid #1e293b"><button type="button" id="nb-mode-adverts" onclick="setNbAdvMode('adverts')" style="padding:4px 10px;font-size:11px;border-radius:5px;background:#2563eb;color:#fff;border:0">📣 Incoming Adverts</button><button type="button" id="nb-mode-links" onclick="setNbAdvMode('links')" style="padding:4px 10px;font-size:11px;border-radius:5px;background:transparent;color:#94a3b8;border:0">🔗 Two-Way Neighbors</button></div><input id="lm-nb-search" placeholder="Filter node name..." oninput="renderNeighborLinks()" style="max-width:220px;min-height:28px;padding:4px 9px;font-size:12px"></div><div style="max-height:70vh;overflow-y:auto;background:#090d12;border:1px solid #1e293b;border-radius:8px;padding:8px"><table style="width:100%;border-collapse:collapse;font:12px ui-monospace,monospace"><thead id="lm-neighbors-thead"></thead><tbody id="lm-neighbors-tbody"></tbody></table></div></div></section></main>
 <main id="channels-view" class="view-panel page-view" hidden>
 <div class="messages-layout">
 <aside class="card conversation-rail"><div class="panel-heading"><div><span class="eyebrow">SHARED FREQUENCY</span><h2>Channels</h2></div><span class="panel-index">03</span></div><div class="conversation-filters"><div class="node-search-label"><label for="channel-search">Search</label><div class="search-input-row"><input type="search" id="channel-search" autocomplete="off" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')" autocomplete="off" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')" placeholder="Filter by name or ID" oninput="renderConversationTargets('channel')"><details class="search-filter-menu"><summary aria-label="Chat filters" title="Chat filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.5 7.5v5l-3 1.5v-6.5L4 5Z"/></svg></summary><div class="search-filter-panel"><label for="channel-chat-filter">Chats<select id="channel-chat-filter" onchange="saveFilterPrefs();renderConversationTargets('channel')"><option value="active">Active</option><option value="archived">Archived</option><option value="all">All</option></select></label></div></details></div></div></div><div class="conversation-target-list" id="channel-target-list"><p class="map-empty">Waiting for channels...</p></div></aside>
