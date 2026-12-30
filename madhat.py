@@ -3379,6 +3379,7 @@ async def handle_mesh_probe(raw_text: str, sender_label: str, packet: dict, info
         rx_time = datetime.now().astimezone().strftime("%I:%M:%S%p").lstrip("0")
         prefix = f"@[{sender_label}] " if sender_label else ""
         telemetry = f" {hops} hops SNR: {snr_str} RSSI: {rssi_str} Rx: {rx_time}"
+        is_room_pkt = bool(packet.get("txt_type") == 2 or "signature" in packet)
         budget = (116 if is_room_pkt else (124 if sender_label else 148)) - len(prefix.encode("utf-8")) - len(telemetry.encode("utf-8"))
         max_chars = max(36, budget - 2)
         hop_note = "direct zero-hop RF" if hops == 0 else f"{hops} repeater hops"
