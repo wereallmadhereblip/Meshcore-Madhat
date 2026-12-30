@@ -4519,6 +4519,26 @@ async def handle_advertisement(event):
                 save_peers_cache()
             except Exception:
                 pass
+    adv_new_name = str(payload.get("name") or payload.get("adv_name") or "").strip()
+    if adv_new_name:
+        updated_cache = False
+        for cid, centry in list((app_state.get("contacts") or {}).items()):
+            cobj = centry.get("contact", centry) if isinstance(centry, dict) else None
+            if isinstance(cobj, dict) and str(cobj.get("public_key", cid)).lower() == public_key:
+                if cobj.get("adv_name") != adv_new_name or cobj.get("name") != adv_new_name:
+                    cobj["adv_name"] = adv_new_name
+                    cobj["name"] = adv_new_name
+                    updated_cache = True
+        if meshcore_instance and isinstance(getattr(meshcore_instance, "contacts", None), dict):
+            for cid, cobj in meshcore_instance.contacts.items():
+                if isinstance(cobj, dict) and str(cobj.get("public_key", cid)).lower() == public_key:
+                    cobj["adv_name"] = adv_new_name
+                    cobj["name"] = adv_new_name
+        if updated_cache and "save_peers_cache" in globals():
+            try:
+                save_peers_cache()
+            except Exception:
+                pass
     for _idx in range(len(incoming_advert_events) - 1, -1, -1):
         if str(incoming_advert_events[_idx].get("public_key", "")).lower() == public_key:
             del incoming_advert_events[_idx]
