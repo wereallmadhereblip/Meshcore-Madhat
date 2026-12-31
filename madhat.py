@@ -5410,6 +5410,8 @@ window.mobileDeviceInfo=()=>({device:root.dataset.device,os,browser});
 <style>
 :root{color-scheme:dark;--page-bg:#0d1117;--panel-bg:#161b22;--panel-raised:#21262d;--text:#c9d1d9;--muted:#8b949e;--accent:#4ade80;--accent-dim:#1a3a25;--border:#30363d;--input-bg:#0d1117;--input-border:#3b444e;--button-text:#07130b;--log-bg:#0b1016;--danger:#f85149}
 *{box-sizing:border-box}
+html[data-device="desktop"]{zoom:0.8333}
+html[data-device="desktop"] body{min-height:120vh}
 body{min-height:100vh;margin:0;padding:10px;display:flex;flex-direction:column;background-color:var(--page-bg);background-image:linear-gradient(rgba(74,222,128,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(74,222,128,.025) 1px,transparent 1px);background-size:28px 28px;color:var(--text);font:13px/1.45 "Segoe UI",system-ui,sans-serif}
 body[data-theme="light"]{color-scheme:light;--page-bg:#eef2f5;--panel-bg:#fff;--panel-raised:#f2f5f7;--text:#17202a;--muted:#607080;--accent:#087f5b;--accent-dim:#e2f2eb;--border:#d8e0e7;--input-bg:#f7f9fb;--input-border:#b8c4ce;--button-text:#fff;--log-bg:#17202a}
 body[data-theme="ocean"]{--page-bg:#081a26;--panel-bg:#102737;--panel-raised:#183648;--accent:#36d1dc;--accent-dim:#123c43;--border:#284657;--input-bg:#0b202e;--input-border:#35596a;--button-text:#071a2b;--log-bg:#06131d}
@@ -5435,8 +5437,9 @@ body[data-theme="tron"]{color-scheme:dark;--page-bg:#040b12;--panel-bg:#071521;-
 .weather-current strong{color:var(--text);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 .weather-current span,.weather-location{color:var(--muted);font-size:10px}
 .weather-current .weather-icon{color:var(--accent)}
-.weather-extra{margin-left:2px}.weather-place{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.weather-location{display:block;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.weather-extra{margin-left:2px}.weather-place{max-width:none;overflow:visible;white-space:nowrap}
+.weather-location{display:block;max-width:none;overflow:visible;white-space:nowrap}
+#banner-item-weather{flex:0 0 auto!important;min-width:max-content!important}
 .header-metric{color:var(--text);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .header-status,.live-tag{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--border);border-radius:5px;background:var(--panel-raised);color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.5px;white-space:nowrap}
 .header-status::before,.live-tag::before{width:6px;height:6px;border-radius:50%;background:var(--danger);content:""}
@@ -5757,6 +5760,11 @@ body[data-theme="tron"] .packet-channel{color:#f0bd69}
 @media(max-width:1050px){body[data-theme="tron"] .dashboard-header{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"brand console" "nav nav" "meta meta"}.dashboard-logo{width:40px;height:40px}}
 @media(max-width:640px){body[data-theme="tron"] .dashboard-header{gap:10px;padding:10px}.dashboard-logo{width:36px;height:36px}body[data-theme="tron"] .header-meta{grid-template-columns:repeat(2,minmax(0,1fr))}body[data-theme="tron"] .page-view{width:calc(100% - 16px)}body[data-theme="tron"] .theme-control-row{grid-template-columns:minmax(0,1fr)}}
 body[data-theme="tron"].tron-overview{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:auto minmax(300px,1.15fr) minmax(220px,.8fr);grid-template-areas:"header header header header header header header header header header header header" "connection connection connection nodes nodes nodes nodes nodes channels channels channels channels" "map map map map map map map map analyzer analyzer analyzer analyzer";gap:10px;width:100%;height:100vh;min-height:100vh;padding:10px;overflow:hidden}
+html[data-device="desktop"] body[data-theme="tron"].tron-overview{height:120vh;min-height:120vh}
+html[data-device="desktop"] #livemap-frame,html[data-device="desktop"] #owrx-frame{height:98vh!important;min-height:680px!important}
+html[data-device="desktop"] #lm-chatter-list,html[data-device="desktop"] #lm-mynodes-list,html[data-device="desktop"] #lm-unfollowed-grid{max-height:94vh!important}
+html[data-device="desktop"] #lm-pane-neighbors>div:last-child{max-height:92vh!important;height:92vh!important}
+html[data-device="desktop"] .page-view:not([hidden]){min-height:calc(120vh - 56px)}
 body[data-theme="tron"].tron-overview .dashboard-header{grid-area:header;width:100%;margin:0}
 body[data-theme="tron"].tron-overview #nodes-view{grid-area:nodes}
 body[data-theme="tron"].tron-overview #channels-view{grid-area:channels}
@@ -6141,11 +6149,7 @@ header.app-header, .app-header {
 #incoming-adverts-panel .incoming-adverts-list {
   width: 100% !important;
 }
-.noise-floor {
-  min-width: 185px !important;
-  max-width: 220px !important;
-  padding: 4px 8px !important;
-}
+.noise-floor { flex: 1 1 340px !important; min-width: 220px !important; max-width: 380px !important; padding: 4px 10px !important; }
 .header-meta {
   display: flex !important;
   align-items: center !important;
@@ -6684,7 +6688,7 @@ async function quickJoinUnfollowedChannel(name){
   const tag=clean.startsWith('#')?clean:prompt('Enter the #hashtag channel name to join (e.g. #ctmesh):','#');
   if(!tag||!tag.trim())return;
   try{
-    const r=await fetch('/api/channels',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:tag.trim()})});
+    const r=await fetch('/api/channels',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'hashtag',name:tag.trim()})});
     const d=await r.json();
     if(!r.ok)throw new Error(d.error||'Could not add channel');
     showToast('Channel Added','Joined '+tag.trim());
@@ -6692,18 +6696,45 @@ async function quickJoinUnfollowedChannel(name){
     refreshLiveMapFeeds();
   }catch(e){showToast('Join Failed',e.message);}
 }
+let unfollowedMode='named';
+function setUnfollowedMode(mode){
+  unfollowedMode=(mode==='hashes')?'hashes':'named';
+  const btnNamed=document.getElementById('uf-mode-named');
+  const btnHashes=document.getElementById('uf-mode-hashes');
+  if(btnNamed){
+    btnNamed.style.background=unfollowedMode==='named'?'#2563eb':'transparent';
+    btnNamed.style.color=unfollowedMode==='named'?'#fff':'#94a3b8';
+  }
+  if(btnHashes){
+    btnHashes.style.background=unfollowedMode==='hashes'?'#2563eb':'transparent';
+    btnHashes.style.color=unfollowedMode==='hashes'?'#fff':'#94a3b8';
+  }
+  renderUnfollowedChannels();
+}
 function renderUnfollowedChannels(){
   const grid=document.getElementById('lm-unfollowed-grid');
   const badge=document.getElementById('lm-unfollowed-badge');
+  const namedBadge=document.getElementById('uf-named-count');
+  const hashBadge=document.getElementById('uf-hash-count');
   const list=Array.isArray(lmFeedData.unfollowed_channels)?lmFeedData.unfollowed_channels:[];
+  const namedList=list.filter(ch=>String(ch.name||'').startsWith('#'));
+  const hashList=list.filter(ch=>!String(ch.name||'').startsWith('#'));
   if(badge)badge.textContent=list.length?`(${list.length})`:'';
+  if(namedBadge)namedBadge.textContent=`(${namedList.length})`;
+  if(hashBadge)hashBadge.textContent=`(${hashList.length})`;
   if(!grid)return;
   grid.replaceChildren();
-  if(!list.length){
-    grid.innerHTML='<div style="color:#8b9bb4;font-size:12px">No unfollowed channels heard over RF/MQTT yet.</div>';
+  const q=(document.getElementById('lm-uf-search')?.value||'').trim().toLowerCase();
+  const baseList=(unfollowedMode==='hashes')?hashList:namedList;
+  const activeList=q?baseList.filter(ch=>String(ch.name||'').toLowerCase().includes(q)):baseList;
+  if(!activeList.length){
+    const emptyMsg=unfollowedMode==='named'
+      ?'No named #hashtag channels heard yet (check the Hash-Only tab or add a custom tag).'
+      :'No unresolved 1-byte hash channels heard.';
+    grid.innerHTML=`<div style="color:#8b9bb4;font-size:12px">${emptyMsg}</div>`;
     return;
   }
-  list.forEach(ch=>{
+  activeList.forEach(ch=>{
     const card=document.createElement('div');
     card.style.cssText='padding:10px 12px;background:#0f172a;border:1px solid #1e293b;border-radius:8px;display:flex;justify-content:space-between;align-items:center;gap:8px';
     const isNamed=String(ch.name||'').startsWith('#');
@@ -6727,6 +6758,22 @@ function fmtAgo(ts){
   if(s<86400)return Math.floor(s/3600)+'h ago';
   return Math.floor(s/86400)+'d ago';
 }
+let nbAdvSort={col:'heard',dir:-1};
+let nbLinkSort={col:'bottleneck',dir:-1};
+function toggleNbSort(mode,col){
+  const st=(mode==='adverts')?nbAdvSort:nbLinkSort;
+  if(st.col===col){st.dir*=-1;}
+  else{st.col=col;st.dir=(col==='name'||col==='hops'||col==='distance')?1:-1;}
+  renderNeighborLinks();
+}
+function nbSortTh(mode,col,label,align){
+  const st=(mode==='adverts')?nbAdvSort:nbLinkSort;
+  const active=(st.col===col);
+  const arrow=active?(st.dir===1?' ▲':' ▼'):' ⇅';
+  const colStyle=active?'color:#38bdf8;':'color:#8b9bb4;';
+  const alignStyle=align==='right'?'text-align:right;':'text-align:left;';
+  return `<th onclick="toggleNbSort('${mode}','${col}')" title="Sort by ${label}" style="padding:6px 8px;${alignStyle}${colStyle}cursor:pointer;user-select:none;white-space:nowrap">${label}<span style="font-size:10px;opacity:${active?'1':'0.45'}">${arrow}</span></th>`;
+}
 function renderNeighborLinks(){
   const thead=document.getElementById('lm-neighbors-thead'),tbody=document.getElementById('lm-neighbors-tbody'),badge=document.getElementById('lm-neighbors-badge');
   const q=(document.getElementById('lm-nb-search')?.value||'').trim().toLowerCase();
@@ -6737,8 +6784,21 @@ function renderNeighborLinks(){
   const linkByKey={};
   links.forEach(nb=>{if(nb.id)linkByKey[String(nb.id).toLowerCase()]=nb;if(nb.name)linkByKey[String(nb.name).toLowerCase()]=nb;});
   if(nbAdvMode==='adverts'){
-    if(thead)thead.innerHTML='<tr style="border-bottom:1px solid #1e293b;color:#8b9bb4;text-align:left"><th style="padding:6px 8px">Node</th><th style="padding:6px 8px;text-align:right">Hops</th><th style="padding:6px 8px;text-align:right">SNR (dB)</th><th style="padding:6px 8px;text-align:right">RSSI (dBm)</th><th style="padding:6px 8px;text-align:right">2-Way Link</th><th style="padding:6px 8px;text-align:right">Heard</th></tr>';
-    const filtered=q?advs.filter(a=>String(a.name||a.id||'').toLowerCase().includes(q)):advs;
+    if(thead)thead.innerHTML='<tr style="border-bottom:1px solid #1e293b;text-align:left">'+nbSortTh('adverts','name','Node','left')+nbSortTh('adverts','hops','Hops','right')+nbSortTh('adverts','snr','SNR (dB)','right')+nbSortTh('adverts','rssi','RSSI (dBm)','right')+nbSortTh('adverts','twoway','2-Way Link','right')+nbSortTh('adverts','heard','Heard','right')+'</tr>';
+    const filtered=(q?advs.filter(a=>String(a.name||a.id||'').toLowerCase().includes(q)):advs).slice();
+    const d=nbAdvSort.dir,c=nbAdvSort.col;
+    filtered.sort((a,b)=>{
+      if(c==='name')return d*String(a.name||a.id||'').localeCompare(String(b.name||b.id||''),undefined,{sensitivity:'base'});
+      if(c==='hops')return d*(((a.hops!=null&&Number(a.hops)>=0)?Number(a.hops):999)-((b.hops!=null&&Number(b.hops)>=0)?Number(b.hops):999));
+      if(c==='snr')return d*((a.snr!=null?Number(a.snr):-9999)-(b.snr!=null?Number(b.snr):-9999));
+      if(c==='rssi')return d*((a.rssi!=null?Number(a.rssi):-9999)-(b.rssi!=null?Number(b.rssi):-9999));
+      if(c==='twoway'){
+        const nma=String(a.name||a.id||'Node'),nba=linkByKey[String(a.public_key||'').toLowerCase()]||linkByKey[nma.toLowerCase()];
+        const nmb=String(b.name||b.id||'Node'),nbb=linkByKey[String(b.public_key||'').toLowerCase()]||linkByKey[nmb.toLowerCase()];
+        return d*((nba?Number(nba.we_hear||0)+Number(nba.they_hear_us||0):-1)-(nbb?Number(nbb.we_hear||0)+Number(nbb.they_hear_us||0):-1));
+      }
+      return d*(Number(a.last_heard||0)-Number(b.last_heard||0));
+    });
     if(!filtered.length){tbody.innerHTML='<tr><td colspan="6" style="padding:12px;color:#8b9bb4">No incoming adverts recorded yet.</td></tr>';return;}
     filtered.forEach(a=>{
       const nm=String(a.name||a.id||'Node'),nb=linkByKey[String(a.public_key||'').toLowerCase()]||linkByKey[nm.toLowerCase()];
@@ -6756,8 +6816,16 @@ function renderNeighborLinks(){
     });
     return;
   }
-  if(thead)thead.innerHTML='<tr style="border-bottom:1px solid #1e293b;color:#8b9bb4;text-align:left"><th style="padding:6px 8px">#</th><th style="padding:6px 8px">Neighbor</th><th style="padding:6px 8px;text-align:right">We Hear</th><th style="padding:6px 8px;text-align:right">They Hear Us</th><th style="padding:6px 8px;text-align:right">Bottleneck</th><th style="padding:6px 8px;text-align:right">Distance (mi)</th></tr>';
-  const rows=q?links.filter(nb=>String(nb.name||nb.id||'').toLowerCase().includes(q)):links;
+  if(thead)thead.innerHTML='<tr style="border-bottom:1px solid #1e293b;text-align:left"><th style="padding:6px 8px;color:#8b9bb4">#</th>'+nbSortTh('links','name','Neighbor','left')+nbSortTh('links','we_hear','We Hear','right')+nbSortTh('links','they_hear_us','They Hear Us','right')+nbSortTh('links','bottleneck','Bottleneck','right')+nbSortTh('links','distance','Distance (mi)','right')+'</tr>';
+  const rows=(q?links.filter(nb=>String(nb.name||nb.id||'').toLowerCase().includes(q)):links).slice();
+  const ld=nbLinkSort.dir,lc=nbLinkSort.col;
+  rows.sort((a,b)=>{
+    if(lc==='name')return ld*String(a.name||a.id||'').localeCompare(String(b.name||b.id||''),undefined,{sensitivity:'base'});
+    if(lc==='we_hear')return ld*(Number(a.we_hear||0)-Number(b.we_hear||0));
+    if(lc==='they_hear_us')return ld*(Number(a.they_hear_us||0)-Number(b.they_hear_us||0));
+    if(lc==='distance')return ld*((a.distance_mi!=null?Number(a.distance_mi):999999)-(b.distance_mi!=null?Number(b.distance_mi):999999));
+    return ld*(Number(a.bottleneck||0)-Number(b.bottleneck||0));
+  });
   if(!rows.length){tbody.innerHTML='<tr><td colspan="6" style="padding:12px;color:#8b9bb4">No two-way neighbor link statistics collected yet.</td></tr>';return;}
   rows.forEach((nb,idx)=>{
     const bn=Number(nb.bottleneck||0),dots=bn>=10?'<span style="color:#34d399">•••</span>':(bn>=3?'<span style="color:#fbbf24">••</span>':'<span style="color:#f87171">•</span>');
@@ -7007,7 +7075,7 @@ let liveTraceMarkerById=new Map();
 let lastSeenTraceEventId=0;
 let traceEventsInitialized=false;
 function hashColor(id){let str=String(id),hash=0;for(let i=0;i<str.length;i++){hash=(hash*31+str.charCodeAt(i))|0}return 'hsl('+(Math.abs(hash)%360)+',65%,50%)'}
-function showView(view){let target=document.getElementById(view+'-view');if(!target)return;let overviewViews=['nodes','channels','map','analyzer'];if(document.body.dataset.theme==='tron'&&!(window.isCompactDevice&&window.isCompactDevice())&&overviewViews.includes(view)){activeView='tron-overview';document.body.classList.add('tron-overview');document.querySelectorAll('.view-panel').forEach(panel=>panel.hidden=!overviewViews.includes(panel.id.replace(/-view$/,'')));document.querySelectorAll('.nav-tab').forEach(tab=>tab.setAttribute('aria-pressed',String(tab.dataset.view===view)));openMap();renderAnalyzerStats();if(typeof refreshLiveMapFeeds==='function')refreshLiveMapFeeds();loadTronAnalyzerRadioStatus();return}document.body.classList.remove('tron-overview');activeView=view;document.querySelectorAll('.view-panel').forEach(panel=>panel.hidden=panel!==target);document.querySelectorAll('.nav-tab').forEach(tab=>tab.setAttribute('aria-pressed',String(tab.dataset.view===view)));if(view==='map')openMap();if(view==='live-trace')openLiveTrace();if(view==='livemap')openLiveMap();if(view==='analyzer'){renderAnalyzerStats();loadAnalyzerRadioStatus()}if(view==='device-settings'&&!deviceSettingsLoaded)loadDeviceSettings()}
+function showView(view){let target=document.getElementById(view+'-view');if(!target)return;let overviewViews=['nodes','channels','map','analyzer'];if(document.body.dataset.theme==='tron'&&!(window.isCompactDevice&&window.isCompactDevice())&&overviewViews.includes(view)){activeView='tron-overview';document.body.classList.add('tron-overview');document.querySelectorAll('.view-panel').forEach(panel=>panel.hidden=!overviewViews.includes(panel.id.replace(/-view$/,'')));document.querySelectorAll('.nav-tab').forEach(tab=>tab.setAttribute('aria-pressed',String(tab.dataset.view===view)));openMap();renderAnalyzerStats();if(typeof refreshLiveMapFeeds==='function')refreshLiveMapFeeds();loadTronAnalyzerRadioStatus();return}document.body.classList.remove('tron-overview');activeView=view;document.querySelectorAll('.view-panel').forEach(panel=>panel.hidden=panel!==target);document.querySelectorAll('.nav-tab').forEach(tab=>tab.setAttribute('aria-pressed',String(tab.dataset.view===view)));if(view==='map')openMap();if(view==='live-trace')openLiveTrace();if(view==='livemap')openLiveMap();if(view==='analyzer'){renderAnalyzerStats();loadAnalyzerRadioStatus()}if(view==='energy'&&typeof loadFnb58EnergyChart==='function')loadFnb58EnergyChart();if(view==='device-settings'&&!deviceSettingsLoaded)loadDeviceSettings()}
 const MAP_STYLES={standard:['/tiles/osm/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}],dark:['/tiles/osm/{z}/{x}/{y}.png',{maxZoom:19,className:'map-tiles-dark',attribution:'&copy; OpenStreetMap contributors'}],terrain:['/tiles/topo/{z}/{x}/{y}.png',{maxZoom:17,attribution:'&copy; OpenStreetMap contributors, SRTM | &copy; OpenTopoMap (CC-BY-SA)'}]};
 let mapTileLayer=null;
 function applyMapStyle(){let select=document.getElementById('map-style-select');if(!select||!dashboardMap)return;let key=MAP_STYLES[select.value]?select.value:'standard';try{localStorage.setItem('meshcore-map-style',key)}catch(e){}if(mapTileLayer)dashboardMap.removeLayer(mapTileLayer);mapTileLayer=L.tileLayer(MAP_STYLES[key][0],MAP_STYLES[key][1]).addTo(dashboardMap);mapTileLayer.bringToBack()}
@@ -7324,7 +7392,8 @@ const chatHistoryCache=new Map();const historyRequestSeq={};function selectConve
 let incomingAdvertSignature='';
 function renderAnalyzerStats(){if(!document.getElementById('analyzer-total'))return;if(!document.getElementById('analyzer-total'))return;let located=mapNodes.filter(peer=>Number.isFinite(peer.latitude)&&Number.isFinite(peer.longitude)).length;document.getElementById('analyzer-nodes').textContent=String(mapNodes.length);document.getElementById('analyzer-channels').textContent=String(meshChannels.length);document.getElementById('analyzer-located').textContent=String(located)}
 function advertAgeLabel(timestamp){let advertTime=Number(timestamp);if(!Number.isFinite(advertTime)||advertTime<=0)return 'Time unavailable';let elapsed=Math.max(0,Math.floor(Date.now()/1000-advertTime));if(elapsed<60)return 'Less than 1 min ago';if(elapsed<3600)return Math.floor(elapsed/60)+' min ago';if(elapsed<86400)return Math.floor(elapsed/3600)+' hr ago';return Math.floor(elapsed/86400)+' days ago'}
-function renderIncomingAdverts(adverts=[]){let list=document.getElementById('incoming-adverts-list'),count=document.getElementById('incoming-adverts-count');if(!list)return;let src=(Array.isArray(adverts)&&adverts.length)?adverts:(Array.isArray(mapNodes)?[...mapNodes].filter(n=>Number(n.last_heard||n.last_advert||0)>0).sort((a,b)=>Number(b.last_heard||b.last_advert||0)-Number(a.last_heard||a.last_advert||0)).slice(0,5).map(n=>({...n,last_heard:Number(n.last_heard||n.last_advert||0)})):[]);let recent=src.slice(0,5).map(advert=>{let peer=mapNodes.find(item=>String(item.id)===String(advert.id)||String(item.public_key)===String(advert.public_key));return {...advert,name:peer?.name||advert.name,hops:peer?.hops??advert.hops}});if(count)count.textContent=String(recent.length);if(!recent.length){list.replaceChildren();incomingAdvertSignature='';let empty=document.createElement('p');empty.className='incoming-advert-empty';empty.textContent=document.getElementById('status')?.classList.contains('connected')?'Waiting for incoming adverts...':'Connect to a radio to receive adverts.';list.appendChild(empty);return}let describe=advert=>advertAgeLabel(advert.last_heard);let signature=recent.map(advert=>[advert.id,advert.last_heard,advert.name].join('|')).join(';');if(signature===incomingAdvertSignature){list.querySelectorAll('.incoming-advert-meta').forEach(meta=>{let advert=recent[Number(meta.dataset.index)];if(advert)meta.textContent=describe(advert)});return}incomingAdvertSignature=signature;list.replaceChildren();let group=document.createElement('div');group.className='incoming-advert-group';for(let index=0;index<recent.length;index++){let advert=recent[index],row=document.createElement('div'),name=document.createElement('span'),meta=document.createElement('span');row.className='incoming-advert-row'+(index===0?' incoming-advert-new':'');name.className='incoming-advert-name';name.textContent=advert.name;meta.className='incoming-advert-meta';meta.dataset.index=String(index);meta.textContent=describe(advert);row.append(name,meta);group.appendChild(row)}list.appendChild(group);list.scrollTop=0;list.scrollLeft=0}
+let seenAdvertKeys=new Set(),advertsInitialized=false;
+function renderIncomingAdverts(adverts=[]){let src=(Array.isArray(adverts)&&adverts.length)?adverts:(Array.isArray(mapNodes)?[...mapNodes].filter(n=>Number(n.last_heard||n.last_advert||0)>0).sort((a,b)=>Number(b.last_heard||b.last_advert||0)-Number(a.last_heard||a.last_advert||0)).slice(0,5).map(n=>({...n,last_heard:Number(n.last_heard||n.last_advert||0)})):[]);let recent=src.slice(0,5).map(advert=>{let peer=mapNodes.find(item=>String(item.id)===String(advert.id)||String(item.public_key)===String(advert.public_key));return {...advert,name:peer?.name||advert.name,hops:peer?.hops??advert.hops}});if(!recent.length){advertsInitialized=true;return}if(!advertsInitialized){recent.forEach(a=>seenAdvertKeys.add(String(a.id||a.public_key||a.name)+':'+String(a.last_heard||0)));advertsInitialized=true;return}for(let advert of recent){let key=String(advert.id||advert.public_key||advert.name)+':'+String(advert.last_heard||0);if(!seenAdvertKeys.has(key)){seenAdvertKeys.add(key);if(advertNotificationsEnabled()&&typeof showToast==='function'){let hopInfo=Number.isFinite(Number(advert.hops))?' ('+(Number(advert.hops)===0?'Direct':Number(advert.hops)+(Number(advert.hops)===1?' hop':' hops'))+')':'';showToast('Incoming Advert',(advert.name||'Unknown Node')+hopInfo);}}}}
 let analyzerRadioStatusLoading=false;
 async function loadAnalyzerRadioStatus(){let panel=document.getElementById('analyzer-radio-status');if(!panel||!['analyzer','tron-overview'].includes(activeView)||analyzerRadioStatusLoading)return;analyzerRadioStatusLoading=true;panel.textContent='Reading live radio status...';let groups=[['Radio','radio'],['Core','core'],['Packets','packets']],labels={noise_floor:['Noise floor','dBm'],last_rssi:['Last RSSI','dBm'],last_snr:['Last SNR','dB'],tx_air_secs:['TX airtime','s'],rx_air_secs:['RX airtime','s'],battery_mv:['Battery voltage','mV'],uptime_secs:['Uptime','s'],errors:['Errors',''],queue_len:['Transmit queue',''],recv:['Received packets',''],sent:['Sent packets',''],flood_tx:['Flood TX',''],direct_tx:['Direct TX',''],flood_rx:['Flood RX',''],direct_rx:['Direct RX',''],recv_errors:['Receive errors','']};let content=document.createDocumentFragment();try{for(let [title,statsType] of groups){let response;try{response=await fetch('/api/device-settings/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'stats',stats_type:statsType})});let data=await response.json();if(!response.ok){if(response.status===503){panel.textContent='Connect to a MeshCore radio to view live statistics.';return}throw new Error(data.error||'Statistics unavailable')}let values=data.result&&typeof data.result==='object'&&!Array.isArray(data.result)?data.result:{};let section=document.createElement('section'),heading=document.createElement('h4'),list=document.createElement('dl');section.className='analyzer-radio-group';heading.textContent=title;list.className='analyzer-radio-list';for(let [key,value] of Object.entries(values)){let [label,unit]=labels[key]||[key.replaceAll('_',' ').replace(/\b\w/g,char=>char.toUpperCase()),''];let term=document.createElement('dt'),detail=document.createElement('dd');term.textContent=label;detail.textContent=value===null||value===undefined?'Unavailable':String(value)+(unit?' '+unit:'');list.append(term,detail)}if(!list.children.length){let term=document.createElement('dt'),detail=document.createElement('dd');term.textContent='Status';detail.textContent='No fields reported';list.append(term,detail)}section.append(heading,list);content.append(section)}catch(error){let section=document.createElement('section'),heading=document.createElement('h4'),detail=document.createElement('p');section.className='analyzer-radio-group';heading.textContent=title;detail.className='analyzer-detail';detail.textContent=error.message||'Statistics unavailable';section.append(heading,detail);content.append(section)}}let updated=document.createElement('p');updated.className='analyzer-radio-updated';updated.textContent='Updated '+fmtTime(new Date());content.append(updated);panel.replaceChildren(content)}finally{analyzerRadioStatusLoading=false}}
 async function loadTronAnalyzerRadioStatus(){let panel=document.getElementById('analyzer-radio-status');if(!panel||activeView!=='tron-overview'||analyzerRadioStatusLoading)return;analyzerRadioStatusLoading=true;let groups=[['Radio','radio'],['Core','core'],['Packets','packets']],labels={noise_floor:['Noise floor','dBm'],last_rssi:['Last RSSI','dBm'],last_snr:['Last SNR','dB'],tx_air_secs:['TX airtime','s'],rx_air_secs:['RX airtime','s'],battery_mv:['Battery voltage','mV'],uptime_secs:['Uptime','s'],errors:['Errors',''],queue_len:['Transmit queue',''],recv:['Received packets',''],sent:['Sent packets',''],flood_tx:['Flood TX',''],direct_tx:['Direct TX',''],flood_rx:['Flood RX',''],direct_rx:['Direct RX',''],recv_errors:['Receive errors','']};let state=panel.querySelector('.analyzer-radio-state');if(!state){state=panel.querySelector('.analyzer-detail');if(state)state.className='analyzer-radio-state analyzer-detail'}let contentReady=Boolean(panel.querySelector('[data-stat-key]')),issues=[];try{for(let [title,statsType] of groups){try{let response=await fetch('/api/device-settings/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'stats',stats_type:statsType})}),data=await response.json();if(!response.ok){if(response.status===503){if(state)state.textContent='Connect to a MeshCore radio to view live statistics.';return}throw new Error(data.error||'Statistics unavailable')}let values=data.result&&typeof data.result==='object'&&!Array.isArray(data.result)?data.result:{};let section=panel.querySelector('[data-radio-group="'+statsType+'"]'),list;if(!section){if(!contentReady){panel.replaceChildren();contentReady=true;state=document.createElement('p');state.className='analyzer-radio-state';panel.appendChild(state)}section=document.createElement('section');section.className='analyzer-radio-group';section.dataset.radioGroup=statsType;let heading=document.createElement('h4');heading.textContent=title;list=document.createElement('dl');list.className='analyzer-radio-list';list.dataset.radioGroup=statsType;section.append(heading,list);panel.appendChild(section)}else list=section.querySelector('.analyzer-radio-list');for(let [key,value] of Object.entries(values)){let detail=[...list.querySelectorAll('[data-stat-key]')].find(item=>item.dataset.statKey===key);if(!detail){let term=document.createElement('dt');term.textContent=(labels[key]||[key.replaceAll('_',' ').replace(/\b\w/g,char=>char.toUpperCase()),''])[0];detail=document.createElement('dd');detail.dataset.statKey=key;list.append(term,detail)}let unit=(labels[key]||['',''])[1];detail.textContent=value===null||value===undefined?'Unavailable':String(value)+(unit?' '+unit:'')}}catch(error){issues.push(title)}}let timestamp=panel.querySelector('.analyzer-radio-updated');if(!timestamp){timestamp=document.createElement('p');timestamp.className='analyzer-radio-updated';panel.appendChild(timestamp)}timestamp.textContent='Updated '+fmtTime(new Date());if(state)state.textContent=issues.length?'Some readings did not refresh; previous values are retained.':'LIVE'}finally{analyzerRadioStatusLoading=false}}
@@ -8055,20 +8124,20 @@ function initTronLayout(){tronLayout=loadTronLayout();let tray=document.createEl
 function initConsoleDock(){let dock=document.getElementById('console-dock'),toggle=document.getElementById('console-toggle');if(!dock||!toggle)return;let collapsed=true;dock.classList.toggle('collapsed',collapsed);toggle.setAttribute('aria-expanded',String(!collapsed));restoreConsoleLayout();if(window.ResizeObserver)new ResizeObserver(()=>{if(!consoleDrag)saveConsoleLayout()}).observe(dock);window.addEventListener('resize',()=>clampConsolePosition(dock))}
 const MUSIC_STREAM_URL='https://hirschmilch.de:7001/psytrance.mp3';
 let musicAudio=null;
-function advertsEnabled(){try{return localStorage.getItem('meshcore-show-adverts')!=='off'}catch(error){return true}}
-function applyAdvertsVisibility(){let panel=document.getElementById('incoming-adverts-panel'),toggle=document.getElementById('adverts-toggle');if(panel)panel.hidden=!advertsEnabled();if(toggle)toggle.checked=advertsEnabled();applyMusicSetting()}
-function saveAdvertsSetting(){try{localStorage.setItem('meshcore-show-adverts',document.getElementById('adverts-toggle').checked?'on':'off')}catch(error){}applyAdvertsVisibility()}
+function advertNotificationsEnabled(){try{return localStorage.getItem('meshcore-advert-notifications')!=='off'}catch(error){return true}}
+function syncAdvertNotifyControl(){let toggle=document.getElementById('advert-notify-toggle');if(toggle)toggle.checked=advertNotificationsEnabled();applyMusicSetting()}
+function saveAdvertNotifySetting(){try{localStorage.setItem('meshcore-advert-notifications',document.getElementById('advert-notify-toggle').checked?'on':'off')}catch(error){}syncAdvertNotifyControl()}
 function musicEnabled(){try{return localStorage.getItem('meshcore-music-enabled')==='on'}catch(error){return false}}
 function musicVolume(){try{let saved=Number(localStorage.getItem('meshcore-music-volume'));return Number.isFinite(saved)&&saved>=0&&saved<=100&&localStorage.getItem('meshcore-music-volume')!==null?saved:50}catch(error){return 50}}
 function updateMusicButton(){let label=musicAudio&&!musicAudio.paused?'Pause':'Play';document.querySelectorAll('.music-play-button').forEach(button=>button.textContent=label)}
 function stopMusic(){if(!musicAudio)return;musicAudio.pause();musicAudio.removeAttribute('src');musicAudio.load();musicAudio=null;updateMusicButton()}
 function toggleMusic(){if(musicAudio&&!musicAudio.paused){stopMusic();return}stopMusic();musicAudio=new Audio(MUSIC_STREAM_URL);musicAudio.volume=musicVolume()/100;musicAudio.addEventListener('pause',updateMusicButton);musicAudio.addEventListener('playing',updateMusicButton);musicAudio.addEventListener('error',()=>{let status=document.getElementById('banner-settings-status');if(status)status.textContent='Music stream unavailable.';stopMusic()});musicAudio.play().catch(()=>stopMusic());updateMusicButton()}
 function setMusicVolume(value){document.querySelectorAll('.music-volume-slider').forEach(slider=>slider.value=value);try{localStorage.setItem('meshcore-music-volume',String(value))}catch(error){}if(musicAudio)musicAudio.volume=Number(value)/100}
-function applyMusicSetting(){let enabled=musicEnabled(),toggle=document.getElementById('music-toggle'),controls=document.getElementById('music-controls');if(toggle)toggle.checked=enabled;if(controls)controls.hidden=!enabled;document.querySelectorAll('.music-volume-slider').forEach(slider=>slider.value=musicVolume());let header=document.getElementById('header-music');if(header)header.hidden=!(enabled&&!advertsEnabled());if(!enabled)stopMusic()}
+function applyMusicSetting(){let enabled=musicEnabled(),toggle=document.getElementById('music-toggle'),controls=document.getElementById('music-controls');if(toggle)toggle.checked=enabled;if(controls)controls.hidden=!enabled;document.querySelectorAll('.music-volume-slider').forEach(slider=>slider.value=musicVolume());let header=document.getElementById('header-music');if(header)header.hidden=!enabled;if(!enabled)stopMusic()}
 function saveMusicSetting(){try{localStorage.setItem('meshcore-music-enabled',document.getElementById('music-toggle').checked?'on':'off')}catch(error){}applyMusicSetting()}
 function applyBannerVisibility(){let prefs={link:true,battery:true,weather:true,time:true};try{prefs={...prefs,...JSON.parse(localStorage.getItem('meshcore-banner-visibility')||'{}')}}catch(error){}let map={link:'banner-item-link',battery:'banner-item-battery',weather:'banner-item-weather',time:'banner-item-time'};for(let key of Object.keys(map)){let item=document.getElementById(map[key]);if(item)item.hidden=!prefs[key];let checkbox=document.getElementById('banner-toggle-'+key);if(checkbox)checkbox.checked=prefs[key]}}
 function saveBannerVisibility(){let prefs={link:document.getElementById('banner-toggle-link').checked,battery:document.getElementById('banner-toggle-battery').checked,weather:document.getElementById('banner-toggle-weather').checked,time:document.getElementById('banner-toggle-time').checked};try{localStorage.setItem('meshcore-banner-visibility',JSON.stringify(prefs))}catch(error){}applyBannerVisibility()}
-window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();status();peers();loadAppConfig();setTimeout(loadOllamaModels,2500);setTimeout(()=>{status();peers();},1500);setTimeout(()=>{status();peers();},3500);setTimeout(peers,6000);initConsoleDock();applyBannerVisibility();applyAdvertsVisibility();applyMusicSetting();syncNotificationControl();initTronLayout();if(document.body.dataset.theme==='tron'&&!window.isCompactDevice())showView('nodes');pollNoiseFloor();setInterval(pollNoiseFloor,2000);pollCpuTemp();setInterval(pollCpuTemp,2000);setInterval(refreshActiveHistory,3000);setInterval(loadLocalWeather,30*60*1000)});setInterval(status,2000);setInterval(peers,10000);
+window.addEventListener('DOMContentLoaded',()=>{loadFavoriteNodes();fields();status();peers();loadAppConfig();setTimeout(loadOllamaModels,2500);setTimeout(()=>{status();peers();},1500);setTimeout(()=>{status();peers();},3500);setTimeout(peers,6000);initConsoleDock();applyBannerVisibility();syncAdvertNotifyControl();applyMusicSetting();syncNotificationControl();initTronLayout();if(document.body.dataset.theme==='tron'&&!window.isCompactDevice())showView('nodes');pollNoiseFloor();setInterval(pollNoiseFloor,2000);pollCpuTemp();setInterval(pollCpuTemp,2000);setInterval(refreshActiveHistory,3000);setInterval(loadLocalWeather,30*60*1000)});setInterval(status,2000);setInterval(peers,10000);
 let _fnb58Cache=null;
 let _fnb58Tf='week';
 let _fnb58Offset=0;
@@ -8477,18 +8546,16 @@ ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
 </script><link rel="icon" type="image/png" href="/dashboard-logo.png?v=2"></head><body data-theme="__INITIAL_THEME__"><script>(function(){try{var t=localStorage.getItem('meshcore-active-theme')||document.body.dataset.theme;if(t==='tron'||t==='tron2'){document.body.dataset.theme='tron';document.body.dataset.tronVariant=t==='tron2'?'tron2':'';}else if(t){document.body.dataset.theme=t;document.body.dataset.tronVariant='';}}catch(e){}})();</script>
 <header class="dashboard-header">
 <div class="brand-lockup"><img class="dashboard-logo" src="/dashboard-logo.png" alt="Dashboard logo"><div class="brand-copy"><span class="header-label">MESHCORE + OLLAMA</span><h1>DASHBOARD</h1></div></div>
-<section id="incoming-adverts-panel" class="incoming-adverts" aria-label="Incoming radio adverts"><span id="incoming-adverts-count" class="incoming-adverts-count" hidden>0</span><div id="incoming-adverts-list" class="incoming-adverts-list" aria-live="polite"><p class="incoming-advert-empty">Waiting for incoming adverts...</p></div></section>
 <section id="header-music" class="incoming-adverts" aria-label="Music stream" hidden><div class="incoming-adverts-heading"><h3>Psytrance</h3></div><button type="button" class="music-play-button" onclick="toggleMusic()">Play</button><input type="range" class="music-volume-slider" min="0" max="100" value="50" aria-label="Volume" oninput="setMusicVolume(this.value)"></section>
 <section class="noise-floor" aria-label="Noise floor"><div class="noise-floor-heading"><h3>Noise Floor</h3><span id="noise-floor-value" class="noise-floor-value">-- dBm</span></div><canvas id="noise-floor-canvas" class="noise-floor-canvas" role="img" aria-label="Real-time noise floor in dBm"></canvas><div class="cpu-temp" title="CPU temperature"><h3>CPU</h3><span id="cpu-temp-value" class="noise-floor-value">--°F</span></div></section>
-<nav class="top-nav" aria-label="Dashboard pages"><button type="button" class="nav-tab" data-view="nodes" aria-pressed="true" onclick="showView('nodes')">Nodes</button><button type="button" class="nav-tab" data-view="openwebrx" aria-pressed="false" onclick="showView('openwebrx')">OpenWebRX+</button><button type="button" class="nav-tab" data-view="livemap" aria-pressed="false" onclick="showView('livemap')">Live Map</button><button type="button" class="nav-tab" data-view="channels" aria-pressed="false" onclick="showView('channels')">Channels</button><button type="button" class="nav-tab" data-view="map" aria-pressed="false" onclick="showView('map')">Map <span class="nav-count" id="map-node-count" hidden>0</span></button><button type="button" class="nav-tab" data-view="analyzer" aria-pressed="false" onclick="showView('analyzer')">RX Log <span class="nav-count" id="analyzer-count" hidden>0</span></button><button type="button" class="nav-tab" data-view="settings" aria-pressed="false" onclick="showView('settings');if(typeof loadLedBannerSettings==='function')loadLedBannerSettings()">App Settings</button><button type="button" class="nav-tab" data-view="device-settings" aria-pressed="false" onclick="showView('device-settings')">Device Settings</button></nav>
+<nav class="top-nav" aria-label="Dashboard pages"><button type="button" class="nav-tab" data-view="nodes" aria-pressed="true" onclick="showView('nodes')">Nodes</button><button type="button" class="nav-tab" data-view="openwebrx" aria-pressed="false" onclick="showView('openwebrx')">OpenWebRX+</button><button type="button" class="nav-tab" data-view="livemap" aria-pressed="false" onclick="showView('livemap')">Live Map</button><button type="button" class="nav-tab" data-view="energy" aria-pressed="false" onclick="showView('energy')">Energy</button><button type="button" class="nav-tab" data-view="channels" aria-pressed="false" onclick="showView('channels')">Channels</button><button type="button" class="nav-tab" data-view="map" aria-pressed="false" onclick="showView('map')">Map <span class="nav-count" id="map-node-count" hidden>0</span></button><button type="button" class="nav-tab" data-view="analyzer" aria-pressed="false" onclick="showView('analyzer')">RX Log <span class="nav-count" id="analyzer-count" hidden>0</span></button><button type="button" class="nav-tab" data-view="settings" aria-pressed="false" onclick="showView('settings');if(typeof loadLedBannerSettings==='function')loadLedBannerSettings()">App Settings</button><button type="button" class="nav-tab" data-view="device-settings" aria-pressed="false" onclick="showView('device-settings')">Device Settings</button></nav>
 <div class="header-meta">
 <div id="banner-item-link" class="header-meta-item"><span id="status" class="header-status disconnected">DISCONNECTED</span></div>
 <div id="banner-item-battery" class="header-meta-item"><div class="battery-readings"><span class="battery-reading"><span class="header-label">RADIO</span><span id="gateway_battery" class="header-metric">100%</span></span><span class="battery-reading" style="cursor:pointer" onclick="calibrateFnb58Bank()" title="20,000 mAh bank (click to set % after recharge)"><span class="header-label">SYSTEM</span><span id="system_battery" class="header-metric">19%</span></span><span class="battery-reading" title="Resets automatically every 24h at midnight"><span class="header-label">DAILY (24H)</span><span id="fnb58_daily" class="header-metric">0.00 Wh</span></span><span class="battery-reading" title="Total cumulative energy since tracking started"><span class="header-label">TOTAL</span><span id="fnb58_total" class="header-metric">0.00 Wh</span></span></div></div>
 <div id="banner-item-weather" class="header-meta-item weather-widget" aria-live="polite"><span id="weather-location" class="header-label weather-place">Location not set</span><div class="weather-current"><span id="weather-icon" class="weather-icon" role="img" aria-label="Weather condition unavailable" title="Weather condition unavailable"></span><strong id="weather-temperature">--°F</strong><span id="weather-condition">Set location</span><span id="weather-extra" class="weather-extra"></span></div></div>
 <div id="banner-item-time" class="header-meta-item"><span id="current-datetime" class="header-metric">--</span></div>
 </div>
-<div class="tron-quick-tabs" aria-label="TRON navigation"><button type="button" onclick="showView('nodes')">Dashboard</button><button type="button" onclick="showView('openwebrx')">OpenWebRX+</button><button type="button" class="nav-tab" data-view="livemap" aria-pressed="false" onclick="showView('livemap')">Live Map</button><button type="button" onclick="showView('settings');if(typeof loadLedBannerSettings==='function')loadLedBannerSettings()">App Settings</button><button type="button" onclick="showView('device-settings')">Device Settings</button></div>
-<button type="button" id="console-toggle" class="console-toggle" onclick="toggleConsoleDock()" aria-expanded="false" aria-controls="console-dock">Console</button>
+<div class="tron-quick-tabs" aria-label="TRON navigation"><button type="button" onclick="showView('nodes')">Dashboard</button><button type="button" onclick="showView('openwebrx')">OpenWebRX+</button><button type="button" class="nav-tab" data-view="livemap" aria-pressed="false" onclick="showView('livemap')">Live Map</button><button type="button" class="nav-tab" data-view="energy" aria-pressed="false" onclick="showView('energy')">Energy</button><button type="button" onclick="showView('settings');if(typeof loadLedBannerSettings==='function')loadLedBannerSettings()">App Settings</button><button type="button" onclick="showView('device-settings')">Device Settings</button></div>
 </header>
 <main id="nodes-view" class="view-panel page-view">
 <div class="messages-layout">
@@ -8497,7 +8564,7 @@ ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
 </div>
 </main>
 <main id="openwebrx-view" class="view-panel page-view" hidden><section class="card" style="padding:14px"><div class="panel-heading" style="margin-bottom:10px"><div><span class="eyebrow">ON-DEMAND USB RTL-SDR WATERFALL &amp; DECODERS</span><h2>OpenWebRX+</h2></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button type="button" id="owrx-start-btn" onclick="startOpenWebRx()">Start OpenWebRX+</button><button type="button" class="secondary" id="owrx-stop-btn" onclick="stopOpenWebRx()">Stop &amp; Resume NOAA Alerts</button><a id="owrx-ext-link" href="#" target="_blank" rel="noopener" onclick="this.href='http://'+location.hostname+':8073/'" style="margin-left:6px;font-size:0.88rem">Open Full Tab (:8073) ↗</a></div></div><p id="owrx-status" class="settings-description" style="margin:0 0 10px">Stopped (0% CPU). Click <strong>Start OpenWebRX+</strong> to pause background NOAA SAME alerts and launch the live USB SDR waterfall &amp; decoders (admin login: <code>admin</code> / <code>meshcore</code>).</p><iframe id="owrx-frame" title="OpenWebRX+" style="width:100%;height:78vh;min-height:580px;border:1px solid rgba(255,255,255,0.14);border-radius:10px;background:#090d12" hidden></iframe></section></main>
-<main id="livemap-view" class="view-panel page-view" hidden><section class="card" style="padding:14px"><div class="panel-heading" style="margin-bottom:10px"><div><span class="eyebrow">REAL-TIME RF ROUTES · NODE WATCHER</span><h2>Live Map</h2></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><div id="lm-subtabs" style="display:inline-flex;gap:4px;background:#0b1220;padding:4px;border-radius:8px;border:1px solid #1e293b"><button type="button" class="lm-tab active" data-lmtab="map" onclick="switchLiveMapTab('map')">🗺 Map</button><button type="button" class="lm-tab secondary" data-lmtab="chatter" onclick="switchLiveMapTab('chatter')">💬 Chatter</button><button type="button" class="lm-tab secondary" data-lmtab="mynodes" onclick="switchLiveMapTab('mynodes')">📡 My Nodes</button><button type="button" class="lm-tab secondary" data-lmtab="unfollowed" onclick="switchLiveMapTab('unfollowed')">📻 Unfollowed Channels <span id="lm-unfollowed-badge"></span></button><button type="button" class="lm-tab secondary" data-lmtab="neighbors" onclick="switchLiveMapTab('neighbors')">🔗 Neighbors &amp; Adverts <span id="lm-neighbors-badge"></span></button></div><button type="button" class="secondary" onclick="reloadLiveMap();refreshLiveMapFeeds()">Reload</button><a id="livemap-ext-link" href="#" target="_blank" rel="noopener" onclick="this.href='http://'+location.hostname+':47320/'" style="margin-left:4px;font-size:0.88rem">Open Full Tab (:47320) ↗</a></div></div><div id="lm-pane-map"><iframe id="livemap-frame" title="MeshCore Live Map" style="width:100%;height:78vh;min-height:580px;border:1px solid rgba(255,255,255,0.14);border-radius:10px;background:#090d12"></iframe></div><div id="lm-pane-chatter" hidden><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><input id="lm-chatter-filter" placeholder="Filter area channel messages or sender..." oninput="renderLmChatter()" style="max-width:320px"><small id="lm-chatter-meta" style="color:#8b9bb4">Area channel messages from MQTT & local radio</small></div><div id="lm-chatter-list" style="display:flex;flex-direction:column;gap:8px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-mynodes" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><input id="lm-mynodes-search" placeholder="Filter by name or key..." oninput="renderLmMyNodes()" style="max-width:240px;min-height:30px;padding:4px 10px;font-size:12px"><select id="lm-mynodes-filter" onchange="renderLmMyNodes()" style="width:auto;min-height:30px;padding:4px 10px;font-size:12px"><option value="all">All Nodes</option><option value="watched">Watched</option><option value="favorites">Favorites</option></select><small id="lm-mynodes-hint" style="color:#8b9bb4">Showing all discovered nodes · Click Watch to monitor packet health.</small></div><span id="lm-watch-summary" style="font-size:12px;color:#38bdf8"></span></div><div id="lm-mynodes-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-unfollowed" hidden><div style="margin-bottom:10px"><strong style="font-size:13px">Channels heard I don't follow</strong><div style="font-size:11px;color:#8b9bb4">Active MeshCore channels detected over RF/MQTT that are not in your subscribed channel list.</div></div><div id="lm-unfollowed-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:8px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-neighbors" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px"><div style="display:inline-flex;gap:4px;background:#0b1220;padding:3px;border-radius:7px;border:1px solid #1e293b"><button type="button" id="nb-mode-adverts" onclick="setNbAdvMode('adverts')" style="padding:4px 10px;font-size:11px;border-radius:5px;background:#2563eb;color:#fff;border:0">📣 Incoming Adverts</button><button type="button" id="nb-mode-links" onclick="setNbAdvMode('links')" style="padding:4px 10px;font-size:11px;border-radius:5px;background:transparent;color:#94a3b8;border:0">🔗 Two-Way Neighbors</button></div><input id="lm-nb-search" placeholder="Filter node name..." oninput="renderNeighborLinks()" style="max-width:220px;min-height:28px;padding:4px 9px;font-size:12px"></div><div style="max-height:70vh;overflow-y:auto;background:#090d12;border:1px solid #1e293b;border-radius:8px;padding:8px"><table style="width:100%;border-collapse:collapse;font:12px ui-monospace,monospace"><thead id="lm-neighbors-thead"></thead><tbody id="lm-neighbors-tbody"></tbody></table></div></div></section></main>
+<main id="livemap-view" class="view-panel page-view" hidden><section class="card" style="padding:14px"><div class="panel-heading" style="margin-bottom:10px"><div><span class="eyebrow">REAL-TIME RF ROUTES · NODE WATCHER</span><h2>Live Map</h2></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><div id="lm-subtabs" style="display:inline-flex;gap:4px;background:#0b1220;padding:4px;border-radius:8px;border:1px solid #1e293b"><button type="button" class="lm-tab active" data-lmtab="map" onclick="switchLiveMapTab('map')">🗺 Map</button><button type="button" class="lm-tab secondary" data-lmtab="chatter" onclick="switchLiveMapTab('chatter')">💬 Chatter</button><button type="button" class="lm-tab secondary" data-lmtab="mynodes" onclick="switchLiveMapTab('mynodes')">📡 My Nodes</button><button type="button" class="lm-tab secondary" data-lmtab="unfollowed" onclick="switchLiveMapTab('unfollowed')">📻 Unfollowed Channels <span id="lm-unfollowed-badge"></span></button><button type="button" class="lm-tab secondary" data-lmtab="neighbors" onclick="switchLiveMapTab('neighbors')">🔗 Neighbors &amp; Adverts <span id="lm-neighbors-badge"></span></button></div><button type="button" class="secondary" onclick="reloadLiveMap();refreshLiveMapFeeds()">Reload</button><a id="livemap-ext-link" href="#" target="_blank" rel="noopener" onclick="this.href='http://'+location.hostname+':47320/'" style="margin-left:4px;font-size:0.88rem">Open Full Tab (:47320) ↗</a></div></div><div id="lm-pane-map"><iframe id="livemap-frame" title="MeshCore Live Map" style="width:100%;height:78vh;min-height:580px;border:1px solid rgba(255,255,255,0.14);border-radius:10px;background:#090d12"></iframe></div><div id="lm-pane-chatter" hidden><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><input id="lm-chatter-filter" placeholder="Filter area channel messages or sender..." oninput="renderLmChatter()" style="max-width:320px"><small id="lm-chatter-meta" style="color:#8b9bb4">Area channel messages from MQTT & local radio</small></div><div id="lm-chatter-list" style="display:flex;flex-direction:column;gap:8px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-mynodes" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><input id="lm-mynodes-search" placeholder="Filter by name or key..." oninput="renderLmMyNodes()" style="max-width:240px;min-height:30px;padding:4px 10px;font-size:12px"><select id="lm-mynodes-filter" onchange="renderLmMyNodes()" style="width:auto;min-height:30px;padding:4px 10px;font-size:12px"><option value="all">All Nodes</option><option value="watched">Watched</option><option value="favorites">Favorites</option></select><small id="lm-mynodes-hint" style="color:#8b9bb4">Showing all discovered nodes · Click Watch to monitor packet health.</small></div><span id="lm-watch-summary" style="font-size:12px;color:#38bdf8"></span></div><div id="lm-mynodes-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-unfollowed" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px"><div style="display:inline-flex;gap:4px;background:#0b1220;padding:3px;border-radius:7px;border:1px solid #1e293b"><button type="button" id="uf-mode-named" onclick="setUnfollowedMode('named')" style="padding:4px 10px;font-size:11px;border-radius:5px;background:#2563eb;color:#fff;border:0">🏷️ Named Channels <span id="uf-named-count"></span></button><button type="button" id="uf-mode-hashes" onclick="setUnfollowedMode('hashes')" style="padding:4px 10px;font-size:11px;border-radius:5px;background:transparent;color:#94a3b8;border:0">#️⃣ Hash-Only <span id="uf-hash-count"></span></button></div><input id="lm-uf-search" placeholder="Filter channel name..." oninput="renderUnfollowedChannels()" style="max-width:220px;min-height:28px;padding:4px 9px;font-size:12px"></div><div id="lm-unfollowed-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:8px;max-height:72vh;overflow-y:auto"></div></div><div id="lm-pane-neighbors" hidden><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px"><div style="display:inline-flex;gap:4px;background:#0b1220;padding:3px;border-radius:7px;border:1px solid #1e293b"><button type="button" id="nb-mode-adverts" onclick="setNbAdvMode('adverts')" style="padding:4px 10px;font-size:11px;border-radius:5px;background:#2563eb;color:#fff;border:0">📣 Incoming Adverts</button><button type="button" id="nb-mode-links" onclick="setNbAdvMode('links')" style="padding:4px 10px;font-size:11px;border-radius:5px;background:transparent;color:#94a3b8;border:0">🔗 Two-Way Neighbors</button></div><input id="lm-nb-search" placeholder="Filter node name..." oninput="renderNeighborLinks()" style="max-width:220px;min-height:28px;padding:4px 9px;font-size:12px"></div><div style="max-height:70vh;overflow-y:auto;background:#090d12;border:1px solid #1e293b;border-radius:8px;padding:8px"><table style="width:100%;border-collapse:collapse;font:12px ui-monospace,monospace"><thead id="lm-neighbors-thead"></thead><tbody id="lm-neighbors-tbody"></tbody></table></div></div></section></main>
 <main id="channels-view" class="view-panel page-view" hidden>
 <div class="messages-layout">
 <aside class="card conversation-rail"><div class="panel-heading"><div><span class="eyebrow">SHARED FREQUENCY</span><h2>Channels</h2></div><span class="panel-index">03</span></div><div class="conversation-filters"><div class="node-search-label"><label for="channel-search">Search</label><div class="search-input-row"><input type="search" id="channel-search" autocomplete="off" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')" autocomplete="off" data-lpignore="true" readonly onfocus="this.removeAttribute('readonly')" placeholder="Filter by name or ID" oninput="renderConversationTargets('channel')"><details class="search-filter-menu"><summary aria-label="Chat filters" title="Chat filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.5 7.5v5l-3 1.5v-6.5L4 5Z"/></svg></summary><div class="search-filter-panel"><label for="channel-chat-filter">Chats<select id="channel-chat-filter" onchange="saveFilterPrefs();renderConversationTargets('channel')"><option value="active">Active</option><option value="archived">Archived</option><option value="all">All</option></select></label></div></details></div></div></div><div class="conversation-target-list" id="channel-target-list"><p class="map-empty">Waiting for channels...</p></div></aside>
@@ -8510,10 +8577,69 @@ ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
 <div id="lm-rx-list" style="flex:1;min-height:0;overflow-y:auto;font-family:monospace;font-size:11px;background:#090d12;border:1px solid #1e293b;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:5px"></div>
 </section>
 </main>
+<main id="energy-view" class="view-panel page-view" hidden>
+<div class="settings-layout">
+<section class="card"><div class="panel-heading"><div><span class="eyebrow">FNB58 POWER MONITOR</span><h2>Energy &amp; Battery</h2></div><span class="panel-index">05</span></div>
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">
+  <div id="fnb58-tf-pills" style="display:inline-flex;gap:4px;background:rgba(9,13,18,0.8);padding:4px;border-radius:999px;border:1px solid var(--border)">
+    <button type="button" data-tf="day" onclick="setFnb58Timeframe('day')" style="width:auto;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:600">Day</button>
+    <button type="button" data-tf="week" onclick="setFnb58Timeframe('week')" style="width:auto;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:600">Week</button>
+    <button type="button" data-tf="month" onclick="setFnb58Timeframe('month')" style="width:auto;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:600">Month</button>
+    <button type="button" data-tf="year" onclick="setFnb58Timeframe('year')" style="width:auto;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:600">Year</button>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px">
+    <button type="button" class="secondary" style="width:auto;padding:4px 10px;font-size:12px" onclick="stepFnb58Offset(-1)" title="Previous period">&lt;</button>
+    <span id="fnb58-chart-range" style="font:600 12px ui-monospace,monospace;min-width:130px;text-align:center">Today</span>
+    <button type="button" class="secondary" style="width:auto;padding:4px 10px;font-size:12px" onclick="stepFnb58Offset(1)" title="Next period">&gt;</button>
+    <button type="button" class="secondary" style="width:auto;padding:4px 9px;font-size:12px" onclick="resetFnb58Offset()" title="Jump to latest">&gt;|</button>
+    <button type="button" class="secondary" style="width:auto;padding:4px 10px;font-size:11px" onclick="calibrateFnb58Bank().then(()=>setTimeout(loadFnb58EnergyChart,500))">Set Bank %</button>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:12px">
+  <div class="settings-item" style="padding:10px"><span id="fnb58-period-lbl" class="header-label">PERIOD CONSUMPTION</span><div id="fnb58-wk-total" style="font-size:20px;font-weight:700;color:#34d399;margin-top:2px">-- Wh</div><small id="fnb58-wk-avg" style="color:var(--muted)">Avg -- Wh/day</small></div>
+  <div class="settings-item" style="padding:10px"><span class="header-label">TODAY (24H)</span><div id="fnb58-today-wh" style="font-size:20px;font-weight:700;color:#38bdf8;margin-top:2px">-- Wh</div><small id="fnb58-live-power" style="color:var(--muted)">Live: -- W</small></div>
+  <div class="settings-item" style="padding:10px"><span class="header-label">STATE OF CHARGE</span><div id="fnb58-soc-now" style="font-size:20px;font-weight:700;color:#fbbf24;margin-top:2px">--%</div><small id="fnb58-ble-status" style="color:var(--muted)">BLE: --</small></div>
+  <div class="settings-item" style="padding:10px"><span class="header-label">CUMULATIVE TOTAL</span><div id="fnb58-all-total" style="font-size:20px;font-weight:700;margin-top:2px">-- Wh</div><small style="color:var(--muted)">BLE measured only</small></div>
+</div>
+
+<div class="settings-item" style="padding:12px;margin-bottom:12px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+    <strong id="fnb58-main-chart-title" style="font-size:12px">Power &amp; Consumption</strong>
+    <span id="fnb58-main-chart-legend" style="font:11px ui-monospace,monospace;color:#34d399">● Consumption (W / Wh)</span>
+  </div>
+  <canvas id="fnb58-power-canvas" style="width:100%;height:185px;display:block;border-radius:6px;background:rgba(9,13,18,0.72)"></canvas>
+</div>
+
+<div class="settings-item" style="padding:12px;margin-bottom:12px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+    <strong style="font-size:12px">State of Charge (%)</strong>
+    <span style="font:11px ui-monospace,monospace;color:#38bdf8">● Power Bank Charge Curve</span>
+  </div>
+  <canvas id="fnb58-soc-canvas" style="width:100%;height:130px;display:block;border-radius:6px;background:rgba(9,13,18,0.72)"></canvas>
+</div>
+
+<div class="settings-item" style="padding:12px">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+    <div>
+      <strong style="font-size:14px">Comparative Consumption</strong>
+      <div id="fnb58-comp-legend" style="font:11px ui-monospace,monospace;color:var(--muted);margin-top:2px">Year-over-year &amp; multi-period comparison</div>
+    </div>
+    <div id="fnb58-comp-pills" style="display:inline-flex;gap:2px;background:rgba(9,13,18,0.85);padding:3px;border-radius:8px;border:1px solid var(--border)">
+      <button type="button" data-comp="month" onclick="setFnb58CompMode('month')" style="width:auto;padding:4px 14px;border-radius:6px;font-size:11px;font-weight:600">Month</button>
+      <button type="button" data-comp="quarter" onclick="setFnb58CompMode('quarter')" style="width:auto;padding:4px 14px;border-radius:6px;font-size:11px;font-weight:600">Quarter</button>
+      <button type="button" data-comp="year" onclick="setFnb58CompMode('year')" style="width:auto;padding:4px 14px;border-radius:6px;font-size:11px;font-weight:600">Year</button>
+    </div>
+  </div>
+  <canvas id="fnb58-comp-canvas" style="width:100%;height:175px;display:block;border-radius:6px;background:rgba(9,13,18,0.72)"></canvas>
+</div>
+</section>
+</div>
+</main>
 <main id="settings-view" class="view-panel page-view" hidden>
 <div class="settings-layout">
 <section class="card"><div class="panel-heading"><div><span class="eyebrow">APPLICATION</span><h2>Settings</h2></div><span class="panel-index">04</span></div>
-<div class="settings-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="settings-tab" role="tab" data-settings-tab="weather" aria-pressed="true" onclick="showSettingsTab('weather')">Weather</button><button type="button" class="settings-tab" role="tab" data-settings-tab="ollama" aria-pressed="false" onclick="showSettingsTab('ollama')">Ollama</button><button type="button" class="settings-tab" role="tab" data-settings-tab="bot" aria-pressed="false" onclick="showSettingsTab('bot')">Bot</button><button type="button" class="settings-tab" role="tab" data-settings-tab="config" aria-pressed="false" onclick="showSettingsTab('config')">Update</button><button type="button" class="settings-tab" role="tab" data-settings-tab="banner" aria-pressed="false" onclick="showSettingsTab('banner')">Banner</button><button type="button" class="settings-tab" role="tab" data-settings-tab="led" aria-pressed="false" onclick="showSettingsTab('led');loadLedBannerSettings()">LED Banner</button><button type="button" class="settings-tab" role="tab" data-settings-tab="logs" aria-pressed="false" onclick="showSettingsTab('logs')">Logs</button><button type="button" class="settings-tab" role="tab" data-settings-tab="security" aria-pressed="false" onclick="showSettingsTab('security')">Security</button><button type="button" class="settings-tab" role="tab" data-settings-tab="preferences" aria-pressed="false" onclick="showSettingsTab('preferences')">Themes</button><button type="button" class="settings-tab" role="tab" data-settings-tab="energy" aria-pressed="false" onclick="showSettingsTab('energy');if(typeof loadFnb58EnergyChart==='function')loadFnb58EnergyChart()">Energy</button></div>
+<div class="settings-tabs" role="tablist" aria-label="Settings sections"><button type="button" class="settings-tab" role="tab" data-settings-tab="weather" aria-pressed="true" onclick="showSettingsTab('weather')">Weather</button><button type="button" class="settings-tab" role="tab" data-settings-tab="ollama" aria-pressed="false" onclick="showSettingsTab('ollama')">Ollama</button><button type="button" class="settings-tab" role="tab" data-settings-tab="bot" aria-pressed="false" onclick="showSettingsTab('bot')">Bot</button><button type="button" class="settings-tab" role="tab" data-settings-tab="config" aria-pressed="false" onclick="showSettingsTab('config')">Update</button><button type="button" class="settings-tab" role="tab" data-settings-tab="banner" aria-pressed="false" onclick="showSettingsTab('banner')">Banner</button><button type="button" class="settings-tab" role="tab" data-settings-tab="led" aria-pressed="false" onclick="showSettingsTab('led');loadLedBannerSettings()">LED Banner</button><button type="button" class="settings-tab" role="tab" data-settings-tab="logs" aria-pressed="false" onclick="showSettingsTab('logs')">Logs</button><button type="button" class="settings-tab" role="tab" data-settings-tab="security" aria-pressed="false" onclick="showSettingsTab('security')">Security</button><button type="button" class="settings-tab" role="tab" data-settings-tab="preferences" aria-pressed="false" onclick="showSettingsTab('preferences')">Themes</button></div>
 <section id="settings-led-panel" class="settings-tab-panel" hidden>
 <div class="settings-grid">
 <div class="settings-item">
@@ -8644,66 +8770,11 @@ ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
 <label><input type="checkbox" id="banner-toggle-weather" checked onchange="saveBannerVisibility()"> Weather</label>
 <label><input type="checkbox" id="banner-toggle-time" checked onchange="saveBannerVisibility()"> Local time</label>
 <div class="settings-item"><label><input type="checkbox" id="notification-toggle" checked onchange="saveNotificationSetting()"> Message notification sound and pop-up</label><p class="settings-description">Play a sound and show a brief pop-up when a new message arrives. Browsers may require a click on the page before audio can play.</p></div>
-<div class="settings-item"><label><input type="checkbox" id="adverts-toggle" checked onchange="saveAdvertsSetting()"> Show incoming adverts</label><p class="settings-description">Show or hide the Incoming Adverts panel in the dashboard header.</p></div>
+<div class="settings-item"><label><input type="checkbox" id="advert-notify-toggle" checked onchange="saveAdvertNotifySetting()"> Incoming advert notifications</label><p class="settings-description">Show a pop-up notification when a new radio advert arrives.</p></div>
 <div class="settings-item"><label><input type="checkbox" id="music-toggle" onchange="saveMusicSetting()"> Music stream (Hirschmilch Psytrance)</label><p class="settings-description">Stream from psystreamz.com in this browser. Press play to start; browsers block autoplay.</p><div id="music-controls" class="theme-control-row" hidden><button type="button" class="music-play-button" onclick="toggleMusic()">Play</button><label for="music-volume">Volume</label><input type="range" id="music-volume" class="music-volume-slider" min="0" max="100" value="50" oninput="setMusicVolume(this.value)"></div></div>
 </div>
 <p class="settings-description">Choose which indicators appear in the top right of the banner.</p>
 <p id="banner-settings-status" class="preferences-status" aria-live="polite"></p>
-</section>
-<section id="settings-energy-panel" class="settings-tab-panel" hidden>
-<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">
-  <div id="fnb58-tf-pills" style="display:inline-flex;gap:4px;background:rgba(9,13,18,0.8);padding:4px;border-radius:999px;border:1px solid var(--border)">
-    <button type="button" data-tf="day" onclick="setFnb58Timeframe('day')" style="width:auto;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:600">Day</button>
-    <button type="button" data-tf="week" onclick="setFnb58Timeframe('week')" style="width:auto;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:600">Week</button>
-    <button type="button" data-tf="month" onclick="setFnb58Timeframe('month')" style="width:auto;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:600">Month</button>
-    <button type="button" data-tf="year" onclick="setFnb58Timeframe('year')" style="width:auto;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:600">Year</button>
-  </div>
-  <div style="display:flex;align-items:center;gap:8px">
-    <button type="button" class="secondary" style="width:auto;padding:4px 10px;font-size:12px" onclick="stepFnb58Offset(-1)" title="Previous period">&lt;</button>
-    <span id="fnb58-chart-range" style="font:600 12px ui-monospace,monospace;min-width:130px;text-align:center">Today</span>
-    <button type="button" class="secondary" style="width:auto;padding:4px 10px;font-size:12px" onclick="stepFnb58Offset(1)" title="Next period">&gt;</button>
-    <button type="button" class="secondary" style="width:auto;padding:4px 9px;font-size:12px" onclick="resetFnb58Offset()" title="Jump to latest">&gt;|</button>
-    <button type="button" class="secondary" style="width:auto;padding:4px 10px;font-size:11px" onclick="calibrateFnb58Bank().then(()=>setTimeout(loadFnb58EnergyChart,500))">Set Bank %</button>
-  </div>
-</div>
-
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:12px">
-  <div class="settings-item" style="padding:10px"><span id="fnb58-period-lbl" class="header-label">PERIOD CONSUMPTION</span><div id="fnb58-wk-total" style="font-size:20px;font-weight:700;color:#34d399;margin-top:2px">-- Wh</div><small id="fnb58-wk-avg" style="color:var(--muted)">Avg -- Wh/day</small></div>
-  <div class="settings-item" style="padding:10px"><span class="header-label">TODAY (24H)</span><div id="fnb58-today-wh" style="font-size:20px;font-weight:700;color:#38bdf8;margin-top:2px">-- Wh</div><small id="fnb58-live-power" style="color:var(--muted)">Live: -- W</small></div>
-  <div class="settings-item" style="padding:10px"><span class="header-label">STATE OF CHARGE</span><div id="fnb58-soc-now" style="font-size:20px;font-weight:700;color:#fbbf24;margin-top:2px">--%</div><small id="fnb58-ble-status" style="color:var(--muted)">BLE: --</small></div>
-  <div class="settings-item" style="padding:10px"><span class="header-label">CUMULATIVE TOTAL</span><div id="fnb58-all-total" style="font-size:20px;font-weight:700;margin-top:2px">-- Wh</div><small style="color:var(--muted)">BLE measured only</small></div>
-</div>
-
-<div class="settings-item" style="padding:12px;margin-bottom:12px">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-    <strong id="fnb58-main-chart-title" style="font-size:12px">Power &amp; Consumption</strong>
-    <span id="fnb58-main-chart-legend" style="font:11px ui-monospace,monospace;color:#34d399">● Consumption (W / Wh)</span>
-  </div>
-  <canvas id="fnb58-power-canvas" style="width:100%;height:185px;display:block;border-radius:6px;background:rgba(9,13,18,0.72)"></canvas>
-</div>
-
-<div class="settings-item" style="padding:12px;margin-bottom:12px">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-    <strong style="font-size:12px">State of Charge (%)</strong>
-    <span style="font:11px ui-monospace,monospace;color:#38bdf8">● Power Bank Charge Curve</span>
-  </div>
-  <canvas id="fnb58-soc-canvas" style="width:100%;height:130px;display:block;border-radius:6px;background:rgba(9,13,18,0.72)"></canvas>
-</div>
-
-<div class="settings-item" style="padding:12px">
-  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
-    <div>
-      <strong style="font-size:14px">Comparative Consumption</strong>
-      <div id="fnb58-comp-legend" style="font:11px ui-monospace,monospace;color:var(--muted);margin-top:2px">Year-over-year &amp; multi-period comparison</div>
-    </div>
-    <div id="fnb58-comp-pills" style="display:inline-flex;gap:2px;background:rgba(9,13,18,0.85);padding:3px;border-radius:8px;border:1px solid var(--border)">
-      <button type="button" data-comp="month" onclick="setFnb58CompMode('month')" style="width:auto;padding:4px 14px;border-radius:6px;font-size:11px;font-weight:600">Month</button>
-      <button type="button" data-comp="quarter" onclick="setFnb58CompMode('quarter')" style="width:auto;padding:4px 14px;border-radius:6px;font-size:11px;font-weight:600">Quarter</button>
-      <button type="button" data-comp="year" onclick="setFnb58CompMode('year')" style="width:auto;padding:4px 14px;border-radius:6px;font-size:11px;font-weight:600">Year</button>
-    </div>
-  </div>
-  <canvas id="fnb58-comp-canvas" style="width:100%;height:175px;display:block;border-radius:6px;background:rgba(9,13,18,0.72)"></canvas>
-</div>
 </section>
 </section>
 </div>
@@ -8743,7 +8814,7 @@ ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
 <section class="card map-surface" aria-label="Mesh node map"><div class="map-search-overlay" id="map-search-overlay"><div class="map-peer-filters"><div class="node-search-label"><label for="map-node-search">Search</label><div class="search-input-row"><input type="search" id="map-node-search" placeholder="Search contacts" oninput="updateMapPeerFilters()"><button type="button" class="add-btn" data-kind="node" onclick="openAddDialog('node')">+ Add</button><details class="search-filter-menu"><summary aria-label="Sort and type filters" title="Sort and type filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.5 7.5v5l-3 1.5v-6.5L4 5Z"/></svg></summary><div class="search-filter-panel"><label for="map-node-sort">Sort<select id="map-node-sort" onchange="updateMapPeerFilters()"><option value="az">A-Z</option><option value="heard">Heard recently</option><option value="messages">Latest messages</option></select></label><label for="map-style-select">Map style<select id="map-style-select" onchange="applyMapStyle()"><option value="standard">Standard</option><option value="dark">Dark mode</option><option value="terrain">Terrain</option></select></label><label for="map-node-type-filter">Type<select id="map-node-type-filter" onchange="updateMapPeerFilters()"><option value="all">All</option><option value="favorites">Favorites</option><option value="users">Users</option><option value="repeaters">Repeaters</option><option value="room-servers">Room servers</option><option value="sensors">Sensors</option></select></label></div></details></div></div></div><div id="map-node-list" class="conversation-target-list"></div></div><div id="map-canvas"></div><div class="map-message" id="map-message">Waiting for map data...</div></section>
 </div>
 </main>
-<footer id="console-dock" class="console-dock collapsed"><section class="card console-card"><div class="panel-heading" onpointerdown="startConsoleDrag(event)"><div><span class="eyebrow">SYSTEM ACTIVITY</span><h2>Console</h2></div><span class="live-tag">LIVE</span></div><pre id="console"></pre></section></footer>
+<footer id="console-dock" hidden class="console-dock collapsed"><section class="card console-card"><div class="panel-heading" onpointerdown="startConsoleDrag(event)"><div><span class="eyebrow">SYSTEM ACTIVITY</span><h2>Console</h2></div><span class="live-tag">LIVE</span></div><pre id="console"></pre></section></footer>
 <script>
 const referenceRadioPresets=[
 ['Australia',915.8,250,10,5,20],['Australia (Narrow)',916.575,62.5,7,5,20],['Australia (Mid)',915.075,125,9,5,20],['Australia SA, WA, QLD',923.125,62.5,8,5,20],['Czech Republic',869.432,62.5,7,5,14],['EU 433MHz',433.65,250,11,5,20],['EU/UK (Long Range)',869.525,250,11,5,14],['EU/UK (Medium Range)',869.525,250,10,5,14],['EU/UK (Narrow)',869.618,62.5,8,5,14],['New Zealand',917.375,250,11,5,20],['New Zealand (Narrow)',917.375,62.5,7,5,20],['Portugal 433',433.375,62.5,9,5,20],['Portugal 869',869.618,62.5,7,5,14],['Russia Artyom (VVO)',864.281,62.5,8,6,20],['Russia Biysk (BSK)',869,62.5,8,5,20],['Russia Chelyabinsk (CEK)',868.731,62.5,8,6,20],['Russia Cherepovets (CEE)',868.57,62.5,7,8,20],['Russia Irkutsk (IKT)',868.731,62.5,7,7,20],['Russia Ivanovo (IWA)',868.731,62.5,8,8,20],['Russia Izhevsk (IJK)',868.732,62.5,8,8,20],['Russia Kaluga (KLF)',868.731,62.5,7,7,20],['Russia Kazan (KZN)',868.731,62.5,8,6,20],['Russia Khabarovsk (KHV)',864.281,62.5,8,6,20],['Russia Kirov (KVX)',868.731,62.5,8,8,20],['Russia Lipetsk (LPK)',868.95,62.5,9,7,20],['Russia Moscow (MOW)',868.731,62.5,7,7,20],['Russia Nizhny Novgorod (GOJ)',868.731,62.5,8,6,20],['Russia Novosibirsk (OVB)',869,62.5,9,8,20],['Russia Rostov-on-Don (ROV)',868.731,62.5,9,7,20],['Russia Ryazan (RZN)',868.88,62.5,9,5,20],['Russia Samara (KUF)',864.281,62.5,8,7,20],['Russia Saratov (GSV)',864.281,62.5,8,7,20],['Russia St. Petersburg (LED)',868.856,62.5,7,7,20],['Russia Tambov (TBW)',868.95,62.5,10,5,20],['Russia Tula (TYA)',868.731,62.5,8,7,20],['Russia Tver (KLD)',869.169,62.5,8,8,20],['Russia Ufa (UFA)',868.732,62.5,8,8,20],['Russia Volgograd (VOG)',869.525,62.5,7,7,20],['Russia Voronezh (VOZ)',868.731,62.5,8,6,20],['Russia Yekaterinburg (SVX)',869.046,62.5,7,7,20],['Switzerland',869.618,62.5,8,5,14],['USA Arizona',908.205,62.5,9,8,22],['USA Philly',902.25,500,11,5,22],['USA/Canada',910.525,62.5,7,5,22],['Vietnam',920.25,250,11,5,20],['Off-Grid 433',433,250,11,8,20],['Off-Grid 869',869.495,250,11,8,14],['Off-Grid 918',918,250,11,8,20]
@@ -9244,7 +9315,7 @@ async function pollFnb58Power(){
       if(d.connected&&d.voltage_v!=null){window._fnb58HasData=true;
         let w=Number(d.power_w||0);
         let eta=w>0.1?` · ~${(Number(d.bank_remaining_wh||0)/w).toFixed(1)}h left`:'';
-        sysEl.textContent=`${pctStr} · ${Number(d.voltage_v).toFixed(2)}V · ${Number(d.current_a).toFixed(2)}A (${w.toFixed(1)}W)`;
+        sysEl.textContent=pctStr;
         sysEl.title=`20,000 mAh Bank: ${d.bank_pct}% (${Number(d.bank_remaining_wh||0).toFixed(1)}/${Number(d.bank_wh||38.3).toFixed(1)} Wh${eta}) + Heltec V4.2 3,000 mAh · Click to calibrate %`;
       }else{
         sysEl.textContent=pctStr;
@@ -10101,6 +10172,8 @@ async def add_channel_handler(request):
 
     kind = str(data.get("type", "")).strip().lower()
     name = str(data.get("name", "")).strip()
+    if not kind and name.startswith("#"):
+        kind = "hashtag"
     max_channels = app_state["limits"]["max_channels"]
     if len(app_state["channels"]) >= max_channels:
         return web.json_response(
@@ -10115,7 +10188,7 @@ async def add_channel_handler(request):
             return web.json_response(
                 {"error": "Hashtag channels use letters, numbers and dashes only (max 31)."}, status=400
             )
-        secret = None
+        secret = hashlib.sha256(name.encode("utf-8")).digest()[:16]
     elif kind == "private":
         if not name or len(name.encode("utf-8")) > 32 or name.startswith("#"):
             return web.json_response(
@@ -11483,11 +11556,26 @@ async def livemap_feed_handler(request):
     import hashlib, math
     followed_names = {display_name(str(cid), ch).strip().lower().lstrip("#") for cid, ch in (app_state.get("channels") or {}).items()}
     known_tags = [
-        "public", "test", "ctmesh", "ct-mesh", "ct-test", "fairfield-county", "hartford", "newhaven",
-        "burlington", "bristol", "granby", "avon", "simsbury", "farmington", "newbritain", "waterbury",
-        "danbury", "stamford", "norwalk", "bridgeport", "middletown", "meriden", "torrington", "litchfield",
-        "preppers", "cert", "emergency", "weather", "wx", "repeater-testing", "bots", "ping", "path",
-        "meshtastic", "mesh", "echo", "radio", "3dprinting", "sports", "news", "alerts", "ham"
+        "public", "test", "testing", "ct", "ctmesh", "ct-mesh", "ct-test", "ct-chat", "ct-north", "ct-south",
+        "connecticut", "newengland", "new-england", "ne", "nemesh", "ne-mesh", "mass", "ma", "ri", "ny", "hudson",
+        "fairfield", "fairfield-county", "hartford", "hartford-county", "newhaven", "new-haven", "litchfield",
+        "litchfield-county", "middlesex", "tolland", "windham", "newlondon", "new-london",
+        "burlington", "canton", "collinsville", "unionville", "bristol", "granby", "east-granby", "avon",
+        "simsbury", "farmington", "west-hartford", "westhartford", "east-hartford", "newbritain", "new-britain",
+        "newington", "wethersfield", "glastonbury", "manchester", "south-windsor", "windsor", "windsor-locks",
+        "suffield", "enfield", "vernon", "rockville", "ellington", "storrs", "mansfield", "willimantic",
+        "plainville", "southington", "cheshire", "wallingford", "meriden", "middletown", "cromwell", "portland",
+        "waterbury", "naugatuck", "wolcott", "thomaston", "plymouth", "terryville", "harwinton", "torrington",
+        "winsted", "new-milford", "danbury", "bethel", "ridgefield", "newtown", "brookfield", "southbury",
+        "woodbury", "shelton", "monroe", "trumbull", "stratford", "bridgeport", "milford", "west-haven",
+        "hamden", "north-haven", "east-haven", "branford", "guilford", "madison", "clinton", "old-saybrook",
+        "norwalk", "stamford", "greenwich", "darien", "new-canaan", "westport", "wilton",
+        "norwich", "groton", "mystic", "stonington", "waterford", "montville", "colchester", "hebron",
+        "meshcore", "meshtastic", "mesh", "general", "chat", "local", "lobby", "random", "offgrid", "lora",
+        "preppers", "prep", "cert", "ares", "races", "skywarn", "emergency", "emcomm", "weather", "wx",
+        "repeater", "repeaters", "repeater-testing", "nodes", "node", "bot", "bots", "ping", "pong", "path",
+        "trace", "echo", "hello", "gm", "gn", "cq", "radio", "ham", "hamradio", "gmrs", "frs", "sdr",
+        "3dprinting", "solar", "battery", "linux", "ai", "ollama", "sports", "news", "alerts", "alert"
     ]
     hash_to_tag = {hashlib.sha256(f"#{t}".encode("utf-8")).hexdigest()[:2].upper(): f"#{t}" for t in known_tags}
     followed_hashes = {hashlib.sha256(f"#{nm}".encode("utf-8")).hexdigest()[:2].upper() for nm in followed_names if nm}
