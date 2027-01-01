@@ -14,3 +14,7 @@ __pycache__/
 *.before-send
 __pycache__/
 *.log
+*.bak*
+*.before-send
+__pycache__/
+*.log
