@@ -10,3 +10,7 @@ config.json
 *.before-send
 __pycache__/
 *.log
+*.bak*
+*.before-send
+__pycache__/
+*.log
