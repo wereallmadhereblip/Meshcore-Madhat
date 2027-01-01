@@ -6,3 +6,7 @@ __pycache__/
 .venv/
 peers_cache.json
 config.json
+*.bak*
+*.before-send
+__pycache__/
+*.log
