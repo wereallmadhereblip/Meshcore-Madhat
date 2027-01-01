@@ -18,3 +18,5 @@ __pycache__/
 *.before-send
 __pycache__/
 *.log
+*.before-*
+mediamesh_cache/
