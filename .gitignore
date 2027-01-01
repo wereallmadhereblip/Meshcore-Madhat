@@ -8,15 +8,7 @@ peers_cache.json
 config.json
 *.bak*
 *.before-send
-__pycache__/
-*.log
-*.bak*
-*.before-send
-__pycache__/
-*.log
-*.bak*
-*.before-send
-__pycache__/
 *.log
 *.before-*
 mediamesh_cache/
+

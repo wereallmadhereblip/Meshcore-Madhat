@@ -94,8 +94,8 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>`;
   if (mmg) mmg.innerHTML += `
     <div class="settings-item"><span class="header-label">CODECS</span><h3>Voice &amp; Photos</h3>
-      <label>Voice Codec<select id="mm-voice-codec"><option value="codec2_1200">Codec2 1200 bit/s</option><option value="codec2_1600">Codec2 1600 bit/s</option><option value="codec2_3200">Codec2 3200 bit/s</option></select></label>
-      <label>Photo Detail<select id="mm-photo-quality"><option value="standard">Standard (~2.7 KB)</option><option value="more_detail">More detail (~5.4 KB)</option><option value="sharp">Sharp (~11 KB)</option></select></label>
+      <label>Voice Codec<select id="mm-voice-codec" onchange="window._mmVoiceCodec=this.value"><option value="mimi_1100">Mimi 1.1 kb/s (max 20s)</option><option value="codec2_1200">Codec2 1200 bit/s</option><option value="codec2_1600">Codec2 1600 bit/s</option><option value="codec2_3200">Codec2 3200 bit/s</option></select></label>
+      <label>Photo Detail<select id="mm-photo-quality"><option value="standard">Standard (~2.7 KB)</option><option value="more_detail">More detail (~5.4 KB)</option><option value="sharp">Sharp (~11 KB)</option><option value="super_sharp">Super Sharp (~38.5 KB)</option></select></label>
       <label><input type="checkbox" id="mm-sharpen" checked> Sharpen text &amp; faces</label>
       <label><input type="checkbox" id="mm-autoplay-dm" checked> Auto-play voice DMs</label>
       <label><input type="checkbox" id="mm-autodownload-media" checked> Auto-download attachments</label>
@@ -242,19 +242,9 @@ function openMediaComposer(kind) {
     document.body.appendChild(m);
   }
   m.hidden = false;
-  document.getElementById('mm-modal-body').innerHTML = `
-    <div style="margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border)">
-      <span class="header-label">PHOTO (AUTO-COMPRESSED FOR MESH)</span>
-      <input type="file" id="mm-photo-input" accept="image/*" capture="environment" onchange="previewMeshPhoto(this)" style="margin:6px 0">
-      <div id="mm-photo-prev" style="font-size:11px;color:var(--muted)"></div>
-      <button type="button" id="mm-photo-send" hidden style="margin-top:6px;width:auto" onclick="sendMeshMedia('photo')">Send Photo</button>
-    </div>
-    <div>
-      <span class="header-label">VOICE MESSAGE (UP TO 20S)</span>
-      <div style="display:flex;gap:6px;margin:6px 0"><button type="button" id="mm-rec-btn" style="width:auto" onclick="toggleMeshVoiceRec()">🎙 Record</button><span id="mm-rec-status" style="font-size:12px;align-self:center;color:var(--muted)">Ready</span></div>
-      <audio id="mm-audio-prev" controls hidden style="width:100%;margin:6px 0"></audio>
-      <button type="button" id="mm-voice-send" hidden style="margin-top:4px;width:auto" onclick="sendMeshMedia('voice')">Send Voice</button>
-    </div>`;
+  const peer = kind==='node'?(document.getElementById('node-chat-title')?.textContent||'Peer'):(document.getElementById('channel-chat-title')?.textContent||'Channel');
+  const bps = window._mmCodec2Bps || 1200;
+  document.getElementById('mm-modal-body').innerHTML = `<div style="margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border)"><div style="font-weight:700;margin-bottom:6px">Photo to ${peer.replace(/</g,'&lt;')}</div><div style="display:flex;gap:8px;margin-bottom:8px"><button type="button" class="secondary" style="flex:1;padding:8px" onclick="document.getElementById('mm-cam-in').click()">📷 Take Photo</button><button type="button" class="secondary" style="flex:1;padding:8px" onclick="document.getElementById('mm-gal-in').click()">🖼️ Choose from Gallery</button></div><input type="file" id="mm-cam-in" accept="image/*" capture="environment" hidden onchange="previewMeshPhoto(this)"><input type="file" id="mm-gal-in" accept="image/*" hidden onchange="previewMeshPhoto(this)"><div id="mm-photo-ed" hidden><img id="mm-photo-img" style="max-width:100%;max-height:210px;border-radius:10px;display:block;margin:0 auto 8px"><div id="mm-q-pills" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px"><button type="button" class="secondary" data-q="standard" onclick="setMmPhotoQuality('standard')" style="width:auto;padding:4px 10px;border-radius:999px;font-size:12px">Standard</button><button type="button" class="secondary" data-q="more_detail" onclick="setMmPhotoQuality('more_detail')" style="width:auto;padding:4px 10px;border-radius:999px;font-size:12px">More detail</button><button type="button" class="secondary" data-q="sharp" onclick="setMmPhotoQuality('sharp')" style="width:auto;padding:4px 10px;border-radius:999px;font-size:12px">Sharp</button><button type="button" class="secondary" data-q="super_sharp" onclick="setMmPhotoQuality('super_sharp')" style="width:auto;padding:4px 10px;border-radius:999px;font-size:12px">Super Sharp</button></div><div id="mm-q-desc" style="font-size:11px;color:var(--muted);margin-bottom:8px"></div><label style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;cursor:pointer"><span><strong>Sharpen text and faces</strong></span><input type="checkbox" id="mm-sh-tog" checked onchange="refreshMmPhotoEstimate()"></label><input id="mm-photo-cap" maxlength="60" placeholder="Add a caption" style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center"><span id="mm-photo-prev" style="font-size:11px;color:var(--muted)">Ready</span><button type="button" id="mm-photo-send" style="width:auto;padding:6px 14px" onclick="sendMeshMedia('photo')">➤ Send</button></div></div></div><div style="text-align:center"><div style="font-weight:700">Voice message to ${peer.replace(/</g,'&lt;')}</div><div style="font-size:11px;color:var(--muted);margin:3px 0 8px">${(window._mmVoiceCodec||document.getElementById('mm-voice-codec')?.value)==='mimi_1100'?'Mimi ~1.1 kb/s · max 20s':('Codec2 '+bps+' bps · max 20s')}</div><button type="button" class="secondary" style="width:auto;padding:4px 10px;font-size:12px;margin-bottom:8px" onclick="document.getElementById('mm-media-modal').hidden=true;showView('settings');showSettingsTab('mediamesh');if(typeof loadMediaMeshSettings==='function')loadMediaMeshSettings();">⚙ Voice settings</button><div id="mm-rec-status" style="font-weight:600;margin-bottom:8px">Tap to record</div><button type="button" id="mm-rec-btn" onclick="toggleMeshVoiceRec()" style="width:62px;height:62px;border-radius:50%;background:#2563eb;color:#fff;border:0;font-size:24px">🎙</button><audio id="mm-audio-prev" controls hidden style="width:100%;margin-top:8px"></audio><div style="margin-top:6px"><button type="button" id="mm-voice-send" hidden style="width:auto" onclick="sendMeshMedia('voice')">Send Voice</button></div></div>`;
 }
 function previewMeshPhoto(inp) {
   const file = inp.files && inp.files[0]; if (!file) return;
@@ -279,7 +269,7 @@ function previewMeshPhoto(inp) {
 }
 async function toggleMeshVoiceRec() {
   const btn = document.getElementById('mm-rec-btn'), st = document.getElementById('mm-rec-status');
-  if (_mmRec && _mmRec.state === 'recording') { _mmRec.stop(); btn.textContent = '🎙 Record'; return; }
+  if (_mmRec && _mmRec.state === 'recording') { _mmRec.stop(); btn.textContent = '🎙'; return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     _mmChunks = []; _mmRec = new MediaRecorder(stream);
@@ -296,12 +286,13 @@ async function toggleMeshVoiceRec() {
       r.readAsDataURL(blob);
     };
     _mmRec.start(); btn.textContent = '⏹ Stop'; st.textContent = 'Recording (max 20s)...';
-    setTimeout(() => { if (_mmRec && _mmRec.state === 'recording') { _mmRec.stop(); btn.textContent = '🎙 Record'; } }, 20000);
-  } catch (err) { st.textContent = 'Mic error: ' + err.message; }
+    setTimeout(() => { if (_mmRec && _mmRec.state === 'recording') { _mmRec.stop(); btn.textContent = '🎙'; } }, 20000);
+  } catch (err) { st.innerHTML = !navigator.mediaDevices ? 'Mic blocked on HTTP: open <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, add <code>' + location.origin + '</code>, set Enabled &amp; Relaunch.' : ('Mic error: ' + err.message); }
 }
 async function sendMeshMedia(type) {
   const data_url = type === 'photo' ? _mmPhotoUrl : _mmAudioUrl; if (!data_url) return;
-  const res = await (await fetch('/api/mediamesh/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: type, data_url }) })).json();
+  const payload = type==='photo' ? {kind:type,data_url,quality:window._mmPhotoQuality||'standard',sharpen:!!document.getElementById('mm-sh-tog')?.checked,caption:document.getElementById('mm-photo-cap')?.value||''} : {kind:type,data_url};
+  const res = await (await fetch('/api/mediamesh/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })).json();
   const box = document.getElementById(_mmTargetKind + '-message');
   if (box) {
     const chunks = Math.max(1, Math.ceil((res.bytes || 2400) / 180));
@@ -430,3 +421,18 @@ fetch('/api/mediamesh').then(r=>r.json()).then(d=>{window._mmAutoDl=(d.autodownl
     if (typeof pollNoiseFloor === 'function') pollNoiseFloor();
   }, 1500);
 })();
+
+
+(function(){
+  const _origLoadMM = window.loadMediaMeshSettings;
+  window.loadMediaMeshSettings = async function(){
+    if (typeof _origLoadMM === 'function') await _origLoadMM.apply(this, arguments);
+    if (typeof injectVoiceSettingsCard === 'function') injectVoiceSettingsCard();
+  };
+})();
+
+const MM_Q_INFO={standard:'Same airtime as one voice message · ~18 packets · ~3s air',more_detail:'2× a voice message · ~36 packets · ~7s air',sharp:'About 2× resolution, 4× a voice message · ~71 packets · ~14s air',super_sharp:'Up to 1024 px, 14× a voice message · ~247 packets · ~47s air'};
+window.setMmPhotoQuality=function(q){window._mmPhotoQuality=q;document.querySelectorAll('#mm-q-pills button').forEach(b=>{const a=b.dataset.q===q;b.style.background=a?'#2563eb':'';b.style.color=a?'#fff':'';});const d=document.getElementById('mm-q-desc');if(d)d.textContent=MM_Q_INFO[q]||MM_Q_INFO.standard;refreshMmPhotoEstimate();};
+window.refreshMmPhotoEstimate=async function(){if(!_mmPhotoUrl)return;const p=document.getElementById('mm-photo-prev');if(p)p.textContent='Encoding preview...';try{const r=await fetch('/api/mediamesh/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'photo',data_url:_mmPhotoUrl,quality:window._mmPhotoQuality||'standard',sharpen:!!document.getElementById('mm-sh-tog')?.checked,preview_only:true})});const d=await r.json();if(d.stats&&p)p.textContent=`${d.stats.bytes} bytes · sent at ${d.stats.w}×${d.stats.h} · ${d.stats.packets} packets · ~${d.stats.air_sec}s air`;}catch(e){}};
+window.previewMeshPhoto=function(inp){const f=inp?.files?.[0];if(!f)return;const r=new FileReader();r.onload=e=>{_mmPhotoUrl=e.target.result;const ed=document.getElementById('mm-photo-ed');if(ed)ed.hidden=false;const im=document.getElementById('mm-photo-img');if(im)im.src=_mmPhotoUrl;setMmPhotoQuality(window._mmPhotoQuality||'standard');};r.readAsDataURL(f);};
+window.quickReactMedia=function(em){const box=document.getElementById((_mmTargetKind||(typeof selectedNodeId!=='undefined'&&selectedNodeId?'node':'channel'))+'-message');if(box&&box.form){box.value=em;box.form.requestSubmit();}};

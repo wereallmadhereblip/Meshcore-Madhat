@@ -173,3 +173,21 @@ ollama pull qwen2.5:0.5b
 ## Stop the dashboard
 
 Press `Ctrl+C` in the terminal running the script.
+
+## Enabling Browser Microphone for Voice Messages (HTTP)
+
+Browsers require a secure context (`HTTPS` or `localhost`) before allowing `navigator.mediaDevices.getUserMedia()` for voice recording. When accessing the dashboard over plain `HTTP` on your LAN (for example `http://192.168.0.73:47319`), enable Chrome's insecure-origin flag once on your client PC:
+
+1. Open Chrome and navigate to:
+   ```text
+   chrome://flags/#unsafely-treat-insecure-origin-as-secure
+   ```
+2. Find **Insecure origins treated as secure** and enter your Orange Pi dashboard URL in the text box:
+   ```text
+   http://192.168.0.73:47319
+   ```
+   *(Replace `192.168.0.73` with your Orange Pi's LAN IP if different.)*
+3. Change the dropdown next to the flag from **Disabled** to **Enabled**.
+4. Click **Relaunch** at the bottom-right of Chrome, then refresh the dashboard (`Ctrl + F5`).
+
+Once relaunched, click **`+`** next to any Node DM or Channel input box to record up to 20 seconds of audio using **Mimi (`1.1 kb/s`)** or **Codec2 (`1200` / `1600` / `3200 bps`)**, or send AV1-compressed photos (**Standard**, **More detail**, **Sharp**, or **Super Sharp**).

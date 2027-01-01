@@ -8,20 +8,30 @@ def b36(n):
         if not n: return s
 def log(f,m):
     with open(f,"a") as h: h.write(f"{int(time.time())} VI1 SEND {m}\n")
-def encode(img):
-    for side,crf in ((384,40),(384,48),(320,48),(320,55),(256,55),(256,63),(192,63),(128,63)):
-        vf=f"scale='min({side},iw)':'min({side},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:out_range=pc:out_color_matrix=bt601,format=yuv420p"
+TIERS={
+    "standard":(2750,((256,42),(256,50),(192,52),(192,60),(160,63),(128,63))),
+    "more_detail":(5550,((320,38),(320,46),(256,44),(256,52),(192,58))),
+    "sharp":(11050,((512,34),(384,36),(384,44),(320,48),(256,54))),
+    "super_sharp":(38500,((1024,28),(768,30),(512,32),(384,36),(320,42))),
+}
+def encode(img,quality="standard",sharpen=True):
+    max_b,ladder=TIERS.get(str(quality or "standard").lower(),TIERS["standard"])
+    sh=",unsharp=3:3:0.6:3:3:0.0" if sharpen else ""
+    o=b""
+    for side,crf in ladder:
+        vf=f"scale='min({side},iw)':'min({side},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:out_range=pc:out_color_matrix=bt601{sh},format=yuv420p"
         o=subprocess.run(["ffmpeg","-v","error","-i","pipe:0","-vf",vf,"-frames:v","1","-c:v","libaom-av1","-still-picture","1","-cpu-used","6","-crf",str(crf),"-b:v","0","-color_range","pc","-colorspace","smpte170m","-f","obu","pipe:1"],input=img,capture_output=True,check=True,timeout=120).stdout
         if o[:2]==b"\x12\x00": o=o[2:]
-        if len(o)<=2750: break
+        if len(o)<=max_b: break
     p=subprocess.run(["ffmpeg","-v","error","-f","obu","-i","pipe:0","-frames:v","1","-f","image2pipe","-c:v","ppm","pipe:1"],input=b"\x12\x00"+o,capture_output=True,check=True,timeout=60).stdout
     w,h=(int(x) for x in p.split()[1:3])
-    return b"\x02\x00"+o,min(600,max(1,round(w*100/h)))
-def prepare(data_url,d):
-    blob,aspect=encode(base64.b64decode(data_url.split(",",1)[1]))
+    return b"\x02\x00"+o,min(600,max(1,round(w*100/h))),w,h
+def prepare(data_url,d,quality="standard",sharpen=True,caption=""):
+    blob,aspect,w,h=encode(base64.b64decode(data_url.split(",",1)[1]),quality,sharpen)
     sid=random.getrandbits(32); mid=b36(sid); n=(len(blob)+155)//156
     (Path(d)/f"{mid}.vi1").write_bytes(blob)
-    return mid,f"VI1:{mid}:14:{b36(n)}:{b36(aspect)} IMAGE"
+    cap=(caption or "").strip().replace("\n"," ")[:60] or "IMAGE"
+    return mid,f"VI1:{mid}:14:{b36(n)}:{b36(aspect)} {cap}",{"bytes":len(blob),"packets":n,"w":w,"h":h,"air_sec":max(1,round(n*0.19))}
 async def serve(mc,sid,want,salted,route,d,f):
     name=b36(sid)
     try:
@@ -93,3 +103,13 @@ def install():
     Path("tak_mediamesh.js.before-send").write_text(j)
     py.write_text(new); js.write_text("".join(J_))
     print("Installed.")
+
+def prepare_voice(data_url,d,bps=1200,codec='codec2_1200'):
+    bps=1200 if str(codec)=='mimi_1100' else (int(bps) if int(bps) in (1200,1600,3200) else 1200)
+    mode={1200:"1",1600:"2",3200:"3"}[bps]
+    audio=base64.b64decode(data_url.split(",",1)[1])
+    pcm=subprocess.run("ffmpeg -v error -i pipe:0 -t 20 -ac 1 -ar 8000 -f s16le pipe:1".split(),input=audio,capture_output=True,check=True,timeout=60).stdout
+    blob=subprocess.run(["c2enc",str(bps),"-","-"],input=pcm,capture_output=True,check=True,timeout=60).stdout
+    sid=random.getrandbits(32); mid=b36(sid); n=(len(blob)+155)//156
+    (Path(d)/f"{mid}.vi1").write_bytes(blob)
+    return mid,f"VE3:{mid}:{mode}:{b36(n)}:{b36(max(1,round(len(pcm)/16000)))}"

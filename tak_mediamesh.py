@@ -339,11 +339,20 @@ def register_tak_mediamesh_routes(app: web.Application, app_state: dict):
         kind = body.get("kind", "photo")
         data_url = str(body.get("data_url", ""))
         text = None
+        stats = {}
         if kind == "photo":
             import mm_send
-            mid, text = await asyncio.to_thread(mm_send.prepare, data_url, media_dir)
+            q = body.get("quality") or _load_json(MEDIAMESH_FILE, DEFAULT_MEDIAMESH).get("photo_quality", "standard")
+            mid, text, stats = await asyncio.to_thread(mm_send.prepare, data_url, media_dir, q, bool(body.get("sharpen", True)), str(body.get("caption") or ""))
+            if body.get("preview_only"):
+                try: (media_dir / f"{mid}.vi1").unlink(missing_ok=True)
+                except Exception: pass
+                return web.json_response({"ok": True, "stats": stats})
+        else:
+            import mm_send
+            _mcfg = _load_json(MEDIAMESH_FILE, DEFAULT_MEDIAMESH); mid, text = await asyncio.to_thread(mm_send.prepare_voice, data_url, media_dir, _mcfg.get('codec2_bps', 1200), _mcfg.get('voice_codec', 'codec2_1200'))
         (media_dir / f"{mid}.txt").write_text(data_url, encoding="utf-8")
-        return web.json_response({"ok": True, "text": text, "id": mid, "kind": kind, "bytes": len(data_url)})
+        return web.json_response({"ok": True, "text": text, "id": mid, "kind": kind, "bytes": stats.get("bytes", len(data_url)), "stats": stats})
     async def get_mm_media(r):
         mid = r.match_info.get("mid", "")
         f = BASE_DIR / "mediamesh_cache" / f"{mid}.txt"

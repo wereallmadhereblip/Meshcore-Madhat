@@ -9242,16 +9242,88 @@ window.openNodeActions=function(peer){
 window.openMessageActions=function(type,id,message,sender,blocked,nodePeer){
   let nodeMode=!!nodePeer;
   sheet.replaceChildren();
+  let _mmP=String(message.text||'').trim().match(/^(VI1|VE3|VM1):([0-9a-z]+(?::[0-9a-z]+){2,})(?:\s+(.*))?$/i);
   let head=document.createElement('div'),closeButton=document.createElement('button'),title=document.createElement('span');
-  head.className='sheet-head';closeButton.type='button';closeButton.textContent='\u00d7';closeButton.setAttribute('aria-label','Close');closeButton.onclick=close;title.textContent=nodeMode?'Node Actions':'Message Actions';head.append(closeButton,title);
-  let preview=document.createElement('div');preview.className='sheet-preview';preview.textContent=message.text;
-  sheet.append(head,preview);
+  head.className='sheet-head';closeButton.type='button';closeButton.textContent='\u00d7';closeButton.setAttribute('aria-label','Close');closeButton.onclick=close;
+  title.textContent=nodeMode?'Node Actions':(_mmP?(_mmP[1].toUpperCase()==='VI1'?'📷 Photo':'🎙 Voice message'):'Message Actions');
+  head.append(closeButton,title);
+  sheet.append(head);
+  if(!_mmP){
+    let preview=document.createElement('div');preview.className='sheet-preview';preview.textContent=message.text;
+    sheet.append(preview);
+  }
   let text=bodyText(type,message.text),incoming=message.direction!=='outgoing',channelSender=type==='channel'&&incoming?sender:'';
   if(nodeMode)nodePeer=mapNodes.find(item=>String(item.id)===String(id))||nodePeer;
   let peerId=type==='node'?String(id):'',peerName=type==='channel'&&message.direction!=='outgoing'?String(sender||''):'';
   let knownPeer=type==='node'?mapNodes.find(item=>String(item.id)===peerId):(peerName?mapNodes.find(item=>String(item.name||'').trim().toLowerCase()===peerName.trim().toLowerCase()):null);
   let isRepeater=!nodeMode&&Number(knownPeer?.type)===2;
+  if(!nodeMode){
+    let sendReact=em=>{
+      let inp=document.getElementById(type+'-message');
+      if(inp&&inp.form&&!inp.disabled){inp.value=em;inp.form.requestSubmit();}
+      close();
+    };
+    let reactDrawer=document.createElement('div');
+    reactDrawer.style.cssText='display:none;padding:6px 0 8px';
+    let rBar=document.createElement('div');rBar.style.cssText='display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#162033;border:1px solid #2b3a55';
+    ['👍','❤️','😂','🎉','👏','🔥'].forEach(em=>{
+      let b=document.createElement('button');b.type='button';b.textContent=em;
+      b.style.cssText='width:34px;height:34px;min-width:34px;padding:0;border:0;border-radius:50%;background:transparent;font-size:20px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer';
+      b.onmouseenter=()=>b.style.background='rgba(255,255,255,0.1)';
+      b.onmouseleave=()=>b.style.background='transparent';
+      b.onclick=()=>sendReact(em);
+      rBar.append(b);
+    });
+    let moreBtn=document.createElement('button');moreBtn.type='button';moreBtn.textContent='+';
+    moreBtn.title='All emojis';moreBtn.style.cssText='width:32px;height:32px;min-width:32px;padding:0;border:1px solid #334155;border-radius:50%;background:#1e293b;color:#e2e8f0;font-size:17px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;cursor:pointer';
+    let fullGrid=document.createElement('div');
+    fullGrid.style.cssText='margin-top:8px;padding:8px;border-radius:12px;background:#0f172a;border:1px solid #2b3a55;display:none;grid-template-columns:repeat(8,1fr);gap:4px;max-height:200px;overflow-y:auto';
+    (typeof MESHCORE_EMOJIS!=='undefined'?MESHCORE_EMOJIS:[]).forEach(em=>{
+      let eb=document.createElement('button');eb.type='button';eb.textContent=em;
+      eb.style.cssText='width:100%;height:34px;padding:0;border:0;border-radius:8px;background:transparent;font-size:18px;cursor:pointer';
+      eb.onmouseenter=()=>eb.style.background='#1e293b';
+      eb.onmouseleave=()=>eb.style.background='transparent';
+      eb.onclick=()=>sendReact(em);
+      fullGrid.append(eb);
+    });
+    moreBtn.onclick=()=>{let show=fullGrid.style.display==='none';fullGrid.style.display=show?'grid':'none';moreBtn.textContent=show?'−':'+';};
+    rBar.append(moreBtn);
+    reactDrawer.append(rBar,fullGrid);
+    let addReactBtn=action('Add Reaction','smile',()=>{
+      reactDrawer.style.display=reactDrawer.style.display==='none'?'block':'none';
+    });
+    sheet.append(addReactBtn,reactDrawer);
+  }
   if(!nodeMode)sheet.append(action('Copy Text','copy',async()=>{let ok=await copyText(text);close();showToast(ok?'Copied':'Copy failed',ok?'Message text copied.':'Your browser blocked copying.')}));
+  if(!nodeMode && _mmP){
+    let mid=_mmP[2], isPhoto=_mmP[1].toUpperCase()==='VI1';
+    sheet.append(action(isPhoto?'Save Photo':'Save Voice','download',async()=>{
+      close();
+      try{
+        let dataUrl='';
+        document.querySelectorAll('.chat-message-body').forEach(el=>{
+          if(dataUrl)return;
+          let media=el.querySelector(isPhoto?'img':'audio');
+          if(media&&media.src&&(el.dataset.mmId===mid||String(message.text||'').includes(mid)))dataUrl=media.src;
+        });
+        if(!dataUrl){
+          let imgs=[...document.querySelectorAll('#node-chat-history .chat-message-body '+(isPhoto?'img':'audio')+', #channel-chat-history .chat-message-body '+(isPhoto?'img':'audio'))];
+          if(imgs.length)dataUrl=imgs[imgs.length-1].src;
+        }
+        if(!dataUrl){
+          let r=await fetch('/api/mediamesh/media/'+mid);
+          let d=await r.json();
+          dataUrl=d.data_url||'';
+        }
+        if(!dataUrl){showToast('Save failed',(isPhoto?'Photo':'Voice clip')+' not loaded yet.');return;}
+        let ext=isPhoto?(dataUrl.includes('image/webp')?'webp':(dataUrl.includes('image/png')?'png':'jpg')):(dataUrl.includes('audio/ogg')?'ogg':(dataUrl.includes('audio/wav')?'wav':'webm'));
+        let fname='meshcore-'+mid+'.'+ext;
+        let a=document.createElement('a');a.href=dataUrl;a.download=fname;
+        document.body.appendChild(a);a.click();a.remove();
+        showToast('Saved',(isPhoto?'Photo':'Voice message')+' saved as '+fname);
+      }catch(e){showToast('Save failed',String(e));}
+    }));
+  }
   if(type==='channel'&&!isRepeater){
     if(channelSender)sheet.append(action('Reply','reply',()=>{close();let input=document.getElementById('channel-message');input.value='@['+channelSender+'] ';input.focus()}));
     if(incoming)sheet.append(action('View Message Paths','path',()=>showPaths(message,channelSender)));
