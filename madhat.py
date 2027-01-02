@@ -6315,18 +6315,7 @@ html, body {
     padding: 0 !important;
   }
 
-  #mobile-overflow-menu {
-    position: fixed !important;
-    top: 58px !important;
-    right: 12px !important;
-    width: 220px !important;
-    background: #0c1526 !important;
-    border: 1px solid rgba(0, 229, 255, 0.35) !important;
-    border-radius: 14px !important;
-    padding: 6px !important;
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75) !important;
-    z-index: 9999 !important;
-  }
+  #mobile-overflow-menu { position: fixed !important; top: calc(50px + env(safe-area-inset-top)) !important; right: 12px !important; background: #142030 !important; border: 1px solid #24364d !important; border-radius: 14px !important; padding: 6px !important; z-index: 99999 !important; box-shadow: 0 14px 32px rgba(0,0,0,0.85) !important; min-width: 205px !important; }
 
   #mobile-overflow-menu[hidden] {
     display: none !important;
@@ -6529,6 +6518,24 @@ html, body {
     max-width: 100% !important;
     height: auto !important;
     border-radius: 10px !important;
+  }
+
+  /* Mobile Fullscreen Chat Drawer for DMs & Channels */
+  html body #nodes-view.chat-open .conversation-rail,
+  html body #channels-view.chat-open .conversation-rail { display: none !important; }
+  html body #nodes-view:not(.chat-open) .chat-panel,
+  html body #channels-view:not(.chat-open) .chat-panel { display: none !important; }
+  html body #nodes-view.chat-open .chat-panel,
+  html body #channels-view.chat-open .chat-panel {
+    display: flex !important; flex-direction: column !important;
+    height: calc(100dvh - 186px) !important; max-height: calc(100dvh - 186px) !important;
+    min-height: 0 !important; overflow: hidden !important;
+  }
+  .mobile-chat-back {
+    background: rgba(41,151,255,0.15) !important; border: 1px solid rgba(41,151,255,0.35) !important;
+    color: #38bdf8 !important; border-radius: 10px !important;
+    padding: 5px 10px !important; font-size: 13px !important; font-weight: 600 !important;
+    margin-right: 8px !important; cursor: pointer !important;
   }
 }
 </style>
@@ -7753,7 +7760,7 @@ function promptRoomChatLogin(peer){
   card.append(closeX,lockWrap,title,sub,pwWrap,remRow,err,loginBtn,divider,guestNote,guestBtn);
   ov.append(card);document.body.append(ov);pw.focus();
 }
-const chatHistoryCache=new Map();const historyRequestSeq={};function selectConversation(type,id){let normalized=String(id);if(type==='node'){let peer=mapNodes.find(item=>String(item.id)===normalized)||{id:normalized},repeater=Number(peer.type)===2,isRoom=Number(peer.type)===3,form=document.querySelector('#nodes-view .chat-panel form'),input=document.getElementById('node-message');if(manageNodeId&&manageNodeId!==normalized)closeRepeaterManage();selectedNodeId=normalized;document.getElementById('node-chat-title').textContent=peer.name||normalized;document.getElementById('node-chat-detail').textContent=repeater?'Direct messages are not supported for repeater nodes.':peerSummary(peer);document.getElementById('node-send').disabled=repeater;input.disabled=repeater;form.hidden=repeater;updateConversationMenu('node',peer);renderConversationTargets('node');history('node',normalized,'node-chat-history',true,true);applyRoomLockState(peer);if(isRoom){if(peer.room_authenticated){authenticatedRooms.add(normalized);saveAuthenticatedRooms();}applyRoomLockState(peer);ensureRoomSession(peer);}}else{let channel=meshChannels.find(item=>String(item.id)===normalized)||{id:normalized};selectedChannelId=normalized;document.getElementById('channel-chat-title').textContent=channel.name||'Channel '+normalized;document.getElementById('channel-chat-detail').textContent='Channel '+normalized;document.getElementById('channel-send').disabled=false;updateConversationMenu('channel',channel);renderConversationTargets('channel');history('channel',normalized,'channel-chat-history',true,true)}}
+const chatHistoryCache=new Map();const historyRequestSeq={};function selectConversation(type,id){let normalized=String(id);let _mv=document.getElementById(type==='node'?'nodes-view':'channels-view');if(_mv)_mv.classList.add('chat-open');if(type==='node'){let peer=mapNodes.find(item=>String(item.id)===normalized)||{id:normalized},repeater=Number(peer.type)===2,isRoom=Number(peer.type)===3,form=document.querySelector('#nodes-view .chat-panel form'),input=document.getElementById('node-message');if(manageNodeId&&manageNodeId!==normalized)closeRepeaterManage();selectedNodeId=normalized;document.getElementById('node-chat-title').textContent=peer.name||normalized;document.getElementById('node-chat-detail').textContent=repeater?'Direct messages are not supported for repeater nodes.':peerSummary(peer);document.getElementById('node-send').disabled=repeater;input.disabled=repeater;form.hidden=repeater;updateConversationMenu('node',peer);renderConversationTargets('node');history('node',normalized,'node-chat-history',true,true);applyRoomLockState(peer);if(isRoom){if(peer.room_authenticated){authenticatedRooms.add(normalized);saveAuthenticatedRooms();}applyRoomLockState(peer);ensureRoomSession(peer);}}else{let channel=meshChannels.find(item=>String(item.id)===normalized)||{id:normalized};selectedChannelId=normalized;document.getElementById('channel-chat-title').textContent=channel.name||'Channel '+normalized;document.getElementById('channel-chat-detail').textContent='Channel '+normalized;document.getElementById('channel-send').disabled=false;updateConversationMenu('channel',channel);renderConversationTargets('channel');history('channel',normalized,'channel-chat-history',true,true)}}
 let incomingAdvertSignature='';
 function renderAnalyzerStats(){if(!document.getElementById('analyzer-total'))return;if(!document.getElementById('analyzer-total'))return;let located=mapNodes.filter(peer=>Number.isFinite(peer.latitude)&&Number.isFinite(peer.longitude)).length;document.getElementById('analyzer-nodes').textContent=String(mapNodes.length);document.getElementById('analyzer-channels').textContent=String(meshChannels.length);document.getElementById('analyzer-located').textContent=String(located)}
 function advertAgeLabel(timestamp){let advertTime=Number(timestamp);if(!Number.isFinite(advertTime)||advertTime<=0)return 'Time unavailable';let elapsed=Math.max(0,Math.floor(Date.now()/1000-advertTime));if(elapsed<60)return 'Less than 1 min ago';if(elapsed<3600)return Math.floor(elapsed/60)+' min ago';if(elapsed<86400)return Math.floor(elapsed/3600)+' hr ago';return Math.floor(elapsed/86400)+' days ago'}
@@ -8928,7 +8935,7 @@ ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
     inset: 0 !important; overscroll-behavior: none !important;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif !important;
   }
-  .top-nav, .nav-tabs, .main-tabs, .tab-bar, [data-view-btn] { display: none !important; }
+  .top-nav, .nav-tabs, .main-tabs, .tab-bar, [data-view-btn], #toast-stack, #mc-watch-toasts { display: none !important; }
 
   /* Pinned Top App Header */
   #mobile-app-header {
@@ -9023,7 +9030,7 @@ ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
   /* Main Scrollable Content Area (Auto-adjusts below header) */
   #app-main-scroll {
     position: fixed !important;
-    top: calc(96px + env(safe-area-inset-top)) !important;
+    top: calc(114px + env(safe-area-inset-top)) !important;
     bottom: calc(66px + env(safe-area-inset-bottom)) !important;
     left: 0 !important; right: 0 !important;
     overflow-y: auto !important; overflow-x: hidden !important;
@@ -10014,9 +10021,7 @@ else document.addEventListener('DOMContentLoaded',pollFnb58Power);
         '<span class="mht-pill" id="mht-clock">--:--</span>' +
       '</div>';
     document.body.prepend(hdr);
-    var menu = document.createElement('div');
-    menu.id = 'mobile-overflow-menu';
-    menu.hidden = true;
+    var menu = document.createElement('div'); menu.id = 'mobile-overflow-menu'; menu.style.display = 'none';
     menu.innerHTML =
       '<div class="menu-sec">Device &amp; Radio</div>' +
       '<button type="button" data-mview="device-settings">&#128268; Device Settings</button>' +
@@ -10062,10 +10067,10 @@ else document.addEventListener('DOMContentLoaded',pollFnb58Power);
     }, {passive: true});
     ['touchend','touchmove','touchcancel'].forEach(function(ev){ document.addEventListener(ev, function(){ clearTimeout(pressTimer); }, {passive: true}); });
     document.getElementById('mobile-header-back').onclick = function(){ if(typeof showView==='function') showView('nodes'); syncMobileUI('nodes'); };
-    document.getElementById('mobile-overflow-btn').onclick = function(e){ e.stopPropagation(); menu.hidden = !menu.hidden; };
-    document.addEventListener('click', function(){ menu.hidden = true; });
-    menu.querySelectorAll('[data-mview]').forEach(function(b){ b.onclick = function(){ menu.hidden=true; var v=b.dataset.mview; if(typeof showView==='function') showView(v); syncMobileUI(v); }; });
-    menu.querySelectorAll('[data-mact]').forEach(function(b){ b.onclick = function(){ menu.hidden=true; fetch('/api/advert',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({flood:b.dataset.mact==='flood'})}).catch(function(){}); }; });
+    var ob = document.getElementById('mobile-overflow-btn'); ob.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); menu.style.display = (menu.style.display === 'none' ? 'block' : 'none'); });
+    document.addEventListener('click', function(){ menu.style.display = 'none'; });
+    menu.querySelectorAll('[data-mview]').forEach(function(b){ b.onclick = function(){ menu.style.display = 'none'; var v=b.dataset.mview; if(typeof showView==='function') showView(v); syncMobileUI(v); }; });
+    menu.querySelectorAll('[data-mact]').forEach(function(b){ b.onclick = function(){ menu.style.display = 'none'; fetch('/api/advert',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({flood:b.dataset.mact==='flood'})}).catch(function(){}); }; });
 
     var nav = document.createElement('nav');
     nav.id = 'mobile-bottom-nav';
@@ -10091,7 +10096,8 @@ else document.addEventListener('DOMContentLoaded',pollFnb58Power);
   function updateTelemetry(){
     var clk = document.getElementById('mht-clock');
     if(clk) clk.textContent = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-    var rStat = document.getElementById('radio_status') || document.getElementById('gateway_status');
+
+    var rStat = document.getElementById('status');
     var badge = document.getElementById('mht-conn-badge');
     if(badge){
       var txt = (rStat && rStat.textContent ? rStat.textContent : 'connected').toLowerCase();
@@ -10099,10 +10105,48 @@ else document.addEventListener('DOMContentLoaded',pollFnb58Power);
       badge.classList.toggle('is-disconnected', off);
       badge.innerHTML = off ? '&#128308; Disconnected' : '&#128994; Connected';
     }
-    [['gateway_battery','mht-rbatt'],['system_battery','mht-sbatt'],['sys_battery','mht-sbatt'],['power_consumption','mht-cons'],['weather_info','mht-weather']].forEach(function(p){
-      var s = document.getElementById(p[0]), d = document.getElementById(p[1]);
-      if(s && d && s.textContent.trim()) d.textContent = s.textContent.trim();
-    });
+
+    var rb = document.getElementById('gateway_battery');
+    var mrb = document.getElementById('mht-rbatt');
+    if(rb && mrb && rb.textContent.trim()) mrb.textContent = rb.textContent.trim();
+
+    var sb = document.getElementById('system_battery');
+    var msb = document.getElementById('mht-sbatt');
+    if(sb && msb && sb.textContent.trim()) msb.textContent = sb.textContent.trim();
+
+    if(typeof loadFnb58EnergyChart === 'function' && (!window._fnbLastPoll || Date.now() - window._fnbLastPoll > 15000)){
+      window._fnbLastPoll = Date.now();
+      loadFnb58EnergyChart();
+    }
+
+    var consDst = document.getElementById('mht-cons');
+    if(consDst){
+      if(typeof _fnb58Cache !== 'undefined' && _fnb58Cache && _fnb58Cache.live){
+        var lv = _fnb58Cache.live;
+        consDst.textContent = Number(lv.daily_wh||0).toFixed(2) + 'Wh / ' + Number(lv.total_wh||0).toFixed(2) + 'Wh';
+      } else {
+        var dayEl = document.getElementById('fnb58-today-wh');
+        var totEl = document.getElementById('fnb58-all-total');
+        if(dayEl && dayEl.textContent.trim()) consDst.textContent = dayEl.textContent.trim() + ' / ' + (totEl ? totEl.textContent.trim() : '--');
+      }
+    }
+
+    var wTemp = document.getElementById('weather-temperature');
+    var wCond = document.getElementById('weather-condition');
+    var wDst = document.getElementById('mht-weather');
+    if(wDst && (wTemp || wCond)){
+      var tempTxt = wTemp && wTemp.textContent.trim() ? wTemp.textContent.trim() : '';
+      var condTxt = wCond && wCond.textContent.trim() ? wCond.textContent.trim() : '';
+      var cLow = condTxt.toLowerCase(), hr = new Date().getHours(), isNight = (hr >= 19 || hr < 6);
+      var wEmo = isNight ? '&#127769;' : '&#9728;&#65039;';
+      if(cLow.indexOf('thunder')!==-1 || cLow.indexOf('storm')!==-1) wEmo = '&#9928;&#65039;';
+      else if(cLow.indexOf('snow')!==-1 || cLow.indexOf('sleet')!==-1 || cLow.indexOf('flurr')!==-1) wEmo = '&#10052;&#65039;';
+      else if(cLow.indexOf('rain')!==-1 || cLow.indexOf('drizzle')!==-1 || cLow.indexOf('shower')!==-1) wEmo = '&#127783;&#65039;';
+      else if(cLow.indexOf('fog')!==-1 || cLow.indexOf('mist')!==-1 || cLow.indexOf('haze')!==-1) wEmo = '&#127787;&#65039;';
+      else if(cLow.indexOf('partly')!==-1 || cLow.indexOf('few')!==-1) wEmo = isNight ? '&#9729;&#65039;' : '&#9925;';
+      else if(cLow.indexOf('cloud')!==-1 || cLow.indexOf('overcast')!==-1) wEmo = '&#9729;&#65039;';
+      if(tempTxt || condTxt) wDst.innerHTML = wEmo + ' ' + (tempTxt + ' ' + condTxt).trim();
+    }
   }
 
   window.addEventListener('DOMContentLoaded', function(){ initMobileUI(); updateTelemetry(); setInterval(updateTelemetry, 2000); });
