@@ -1,6 +1,7 @@
 import asyncio,base64,random,subprocess,time
 from pathlib import Path
 J={}
+PULLED = set()
 def b36(n):
     s=""
     while True:
@@ -50,6 +51,7 @@ async def serve(mc,sid,want,salted,route,d,f):
         log(f,f"{name} done")
     except Exception as e: log(f,f"{name} ERROR {e!r}")
 def start(mc,sid,want,salted,route,d,f):
+    PULLED.add(b36(sid))
     if mc is None or not (Path(d)/f"{b36(sid)}.vi1").exists(): return False
     old=J.get(sid)
     if old and not old[0].done():
@@ -74,7 +76,9 @@ def on_event(ev,mc,d,f):
             sid=int(p[1],36); want=None
             if p[2]!="a":
                 want=[]
-                for t in p[2][1:].split("."):
+                spec=p[2][1:] if p[2].startswith(("a","r","m")) else p[2]
+                for t in spec.split("."):
+                    if not t: continue
                     e=[int(x,36) for x in t.split("-")]
                     want+=range(e[0],min(e[-1],255)+1)
         except (ValueError,IndexError): return False
@@ -105,8 +109,9 @@ def install():
     print("Installed.")
 
 def prepare_voice(data_url,d,bps=1200,codec='codec2_1200'):
-    bps=1200 if str(codec)=='mimi_1100' else (int(bps) if int(bps) in (1200,1600,3200) else 1200)
-    mode={1200:"1",1600:"2",3200:"3"}[bps]
+    is_mimi=(str(codec)=='mimi_1100')
+    bps=1200 if is_mimi else (int(bps) if int(bps) in (1200,1600,3200) else 1200)
+    mode="4" if is_mimi else {1200:"1",1600:"2",3200:"3"}[bps]
     audio=base64.b64decode(data_url.split(",",1)[1])
     pcm=subprocess.run("ffmpeg -v error -i pipe:0 -t 20 -ac 1 -ar 8000 -f s16le pipe:1".split(),input=audio,capture_output=True,check=True,timeout=60).stdout
     blob=subprocess.run(["c2enc",str(bps),"-","-"],input=pcm,capture_output=True,check=True,timeout=60).stdout

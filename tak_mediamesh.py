@@ -356,8 +356,19 @@ def register_tak_mediamesh_routes(app: web.Application, app_state: dict):
     async def get_mm_media(r):
         mid = r.match_info.get("mid", "")
         f = BASE_DIR / "mediamesh_cache" / f"{mid}.txt"
-        if not f.exists(): return web.json_response({"error": "Not found"}, status=404)
-        return web.json_response({"id": mid, "data_url": f.read_text(encoding="utf-8")})
+        if f.exists(): return web.json_response({"ok": True, "id": mid, "data_url": f.read_text(encoding="utf-8")})
+        try:
+            import mm_vi1
+            prog = mm_vi1.progress(mid)
+            if prog: return web.json_response({"ok": False, "id": mid, "progress": prog})
+        except Exception: pass
+        return web.json_response({"error": "Not found"}, status=404)
+    async def pull_mm_media(r):
+        mid = r.match_info.get("mid", ""); body = await r.json() if r.can_read_body else {}
+        import mm_vi1
+        started = mm_vi1.start_manual(_get_mc(), mid, int(body.get("total") or 17), BASE_DIR / "mediamesh_cache", BASE_DIR / "mediamesh_rx.log", "", str(body.get("kind") or "photo"), int(body.get("bps") or 1200))
+        return web.json_response({"ok": True, "started": started, "progress": mm_vi1.progress(mid)})
+    app.router.add_post("/api/mediamesh/pull/{mid}", pull_mm_media)
     app.router.add_post("/api/mediamesh/send", post_mm_media)
     async def probe_mm_media(r):
         mid = r.match_info.get("mid", "1qctbyf")
