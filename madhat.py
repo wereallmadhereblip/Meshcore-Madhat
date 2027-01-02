@@ -6244,6 +6244,293 @@ header.app-header, .app-header {
   white-space: nowrap !important;
 }
 
+
+/* === Mobile & Mobile Google Chrome Optimization === */
+html, body {
+  max-width: 100vw !important;
+  overflow-x: hidden !important;
+  -webkit-text-size-adjust: 100%;
+}
+
+#mobile-app-header, #mobile-bottom-nav, #mobile-overflow-menu, .mobile-chat-back {
+  display: none;
+}
+
+@media (max-width: 820px) {
+  body {
+    background: #060b14 !important;
+    color: #e2f8ff !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  header.dashboard-header, .dashboard-header, .top-nav, .tron-quick-tabs {
+    display: none !important;
+  }
+
+  #mobile-app-header {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 10px 14px !important;
+    background: #070d18 !important;
+    border-bottom: 1px solid rgba(0, 229, 255, 0.18) !important;
+    flex-shrink: 0 !important;
+    z-index: 50 !important;
+  }
+
+  #mobile-header-title {
+    font-size: 20px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.03em !important;
+    color: #e2f8ff !important;
+    line-height: 1.1 !important;
+  }
+
+  #mobile-header-sub {
+    font-size: 11px !important;
+    color: #38bdf8 !important;
+    margin-top: 2px !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+  }
+
+  #mobile-overflow-btn {
+    width: 36px !important;
+    height: 36px !important;
+    border-radius: 10px !important;
+    background: rgba(0, 229, 255, 0.08) !important;
+    border: 1px solid rgba(0, 229, 255, 0.25) !important;
+    color: #00e5ff !important;
+    font-size: 18px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+  }
+
+  #mobile-overflow-menu {
+    position: fixed !important;
+    top: 58px !important;
+    right: 12px !important;
+    width: 220px !important;
+    background: #0c1526 !important;
+    border: 1px solid rgba(0, 229, 255, 0.35) !important;
+    border-radius: 14px !important;
+    padding: 6px !important;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75) !important;
+    z-index: 9999 !important;
+  }
+
+  #mobile-overflow-menu[hidden] {
+    display: none !important;
+  }
+
+  #mobile-overflow-menu button {
+    width: 100% !important;
+    text-align: left !important;
+    background: transparent !important;
+    border: 0 !important;
+    color: #e2f8ff !important;
+    padding: 11px 12px !important;
+    font-size: 13px !important;
+    border-radius: 8px !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+  }
+
+  #mobile-overflow-menu hr {
+    border: 0 !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+    margin: 4px 0 !important;
+  }
+
+  .view-panel, .page-view {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding: 10px 12px 84px 12px !important;
+    box-sizing: border-box !important;
+  }
+
+  .view-panel[hidden], .page-view[hidden] {
+    display: none !important;
+  }
+
+  .messages-layout, .settings-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    height: 100% !important;
+    gap: 10px !important;
+  }
+
+  .conversation-rail {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    flex: 1 1 auto !important;
+    background: transparent !important;
+    border: 0 !important;
+    padding: 0 !important;
+  }
+
+  .conversation-target-list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    max-height: none !important;
+  }
+
+  .conversation-entry, .conversation-target {
+    background: #0b1322 !important;
+    border: 1px solid rgba(0, 229, 255, 0.18) !important;
+    border-radius: 14px !important;
+    padding: 6px 8px !important;
+  }
+
+  .chat-panel {
+    display: none !important;
+    width: 100% !important;
+    height: 100% !important;
+    background: #070d18 !important;
+    border: 1px solid rgba(0, 229, 255, 0.22) !important;
+    border-radius: 16px !important;
+    flex-direction: column !important;
+  }
+
+  .chat-open .conversation-rail {
+    display: none !important;
+  }
+
+  .chat-open .chat-panel {
+    display: flex !important;
+    flex: 1 1 auto !important;
+  }
+
+  .mobile-chat-back {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    background: rgba(0, 229, 255, 0.12) !important;
+    border: 1px solid rgba(0, 229, 255, 0.35) !important;
+    color: #00e5ff !important;
+    border-radius: 999px !important;
+    padding: 6px 12px !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    margin-right: 8px !important;
+    width: auto !important;
+    flex-shrink: 0 !important;
+  }
+
+  #node-chat-history, #channel-chat-history {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+  }
+
+  .chat-panel form {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    width: 100% !important;
+    padding: 8px 0 2px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .chat-panel form input, input[type="text"], input[type="search"], textarea, select {
+    font-size: 16px !important;
+    min-height: 44px !important;
+    border-radius: 12px !important;
+  }
+
+  .chat-panel form input {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+  }
+
+  .chat-panel form button {
+    min-height: 44px !important;
+    padding: 0 12px !important;
+    font-size: 13px !important;
+    border-radius: 12px !important;
+    flex-shrink: 0 !important;
+  }
+
+  #mobile-bottom-nav {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    display: grid !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 2px !important;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+    background: rgba(7, 13, 24, 0.98) !important;
+    border-top: 1px solid rgba(0, 229, 255, 0.22) !important;
+    z-index: 9998 !important;
+  }
+
+  #mobile-bottom-nav button {
+    background: transparent !important;
+    border: 0 !important;
+    color: #7fa3c4 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 3px !important;
+    padding: 2px 0 !important;
+    min-height: 48px !important;
+    width: 100% !important;
+    position: relative !important;
+  }
+
+  #mobile-bottom-nav button .mbn-pill {
+    width: 46px !important;
+    height: 28px !important;
+    border-radius: 999px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    transition: all 0.15s ease !important;
+  }
+
+  #mobile-bottom-nav button[aria-pressed="true"] .mbn-pill {
+    background: #00e5ff !important;
+    color: #040810 !important;
+    box-shadow: 0 0 12px rgba(0, 229, 255, 0.55) !important;
+  }
+
+  #mobile-bottom-nav button[aria-pressed="true"] {
+    color: #00e5ff !important;
+    font-weight: 700 !important;
+  }
+
+  #mobile-bottom-nav .mbn-label {
+    font-size: 10px !important;
+    letter-spacing: 0.02em !important;
+    white-space: nowrap !important;
+  }
+
+  #node-chat-history img, #channel-chat-history img, .chat-panel img {
+    max-width: 100% !important;
+    height: auto !important;
+    border-radius: 10px !important;
+  }
+}
 </style>
 <script>
 let gatewayTelemetry={};
@@ -8621,7 +8908,191 @@ ctx.strokeStyle='#34d399';ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1;
 }
 }
 }
-</script><link rel="icon" type="image/png" href="/dashboard-logo.png?v=2"></head><body data-theme="__INITIAL_THEME__"><script>(function(){try{var t=localStorage.getItem('meshcore-active-theme')||document.body.dataset.theme;if(t==='tron'||t==='tron2'){document.body.dataset.theme='tron';document.body.dataset.tronVariant=t==='tron2'?'tron2':'';}else if(t){document.body.dataset.theme=t;document.body.dataset.tronVariant='';}}catch(e){}})();</script>
+</script><link rel="icon" type="image/png" href="/dashboard-logo.png?v=2"><style id="mobile-native-fix">
+@media (max-width: 920px) {
+  :root {
+    --mc-bg: #0b111a;
+    --mc-surface: #131d2b;
+    --mc-border: #1e2d42;
+    --mc-blue: #2997ff;
+    --mc-green: #22c55e;
+    --mc-red: #ef4444;
+    --mc-text: #f1f5f9;
+    --mc-muted: #94a3b8;
+  }
+  html, body {
+    margin: 0 !important; padding: 0 !important;
+    width: 100vw !important; height: 100dvh !important;
+    overflow: hidden !important; background: var(--mc-bg) !important;
+    color: var(--mc-text) !important; position: fixed !important;
+    inset: 0 !important; overscroll-behavior: none !important;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif !important;
+  }
+  .top-nav, .nav-tabs, .main-tabs, .tab-bar, [data-view-btn] { display: none !important; }
+
+  /* Pinned Top App Header */
+  #mobile-app-header {
+    position: fixed !important; top: 0; left: 0; right: 0;
+    padding: calc(env(safe-area-inset-top) + 6px) 12px 8px 12px;
+    background: #0d1520 !important;
+    border-bottom: 1px solid #172233;
+    display: flex !important; flex-direction: column; gap: 6px;
+    z-index: 1000; box-sizing: border-box;
+  }
+  .mh-top-row {
+    display: flex; align-items: center; justify-content: space-between; width: 100%;
+  }
+  .mh-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  #mobile-header-back {
+    display: none; background: transparent; border: none;
+    color: var(--mc-text); font-size: 24px; padding: 0 6px 0 0; cursor: pointer;
+  }
+  #mobile-app-header.is-subview #mobile-header-back { display: inline-flex; }
+  #mobile-header-title { font-size: 18px; font-weight: 700; color: #fff; line-height: 1.1; }
+
+  .mh-right { display: flex; align-items: center; gap: 8px; }
+  #mht-conn-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11.5px; font-weight: 600;
+    padding: 4px 9px; border-radius: 999px;
+    background: rgba(34, 197, 94, 0.12); color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.28);
+  }
+  #mht-conn-badge.is-disconnected {
+    background: rgba(239, 68, 68, 0.14); color: #f87171;
+    border-color: rgba(239, 68, 68, 0.3);
+  }
+  #mobile-overflow-btn {
+    background: rgba(255,255,255,0.05); border: 1px solid #1e2d42; border-radius: 10px;
+    color: var(--mc-text); font-size: 18px; width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+
+  /* Portrait-Friendly Telemetry Grid (No Horizontal Clipping) */
+  #mh-telemetry-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 4px 8px;
+    font-size: 11px; font-weight: 600; color: var(--mc-muted);
+    background: #080d14; border: 1px solid #172233;
+    border-radius: 9px; padding: 5px 9px;
+    box-sizing: border-box; width: 100%;
+  }
+  .mht-pill { display: inline-flex; align-items: center; gap: 4px; color: #e2e8f0; white-space: nowrap; }
+
+  /* Floating 3-Dot Device & Node Menu */
+  #mobile-overflow-menu {
+    position: fixed !important; top: calc(46px + env(safe-area-inset-top)); right: 12px;
+    background: #142030; border: 1px solid #24364d; border-radius: 14px;
+    padding: 6px; z-index: 1200; box-shadow: 0 14px 32px rgba(0,0,0,0.75); min-width: 205px;
+  }
+  #mobile-overflow-menu[hidden] { display: none !important; }
+  #mobile-overflow-menu .menu-sec {
+    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+    color: #64748b; padding: 6px 12px 2px 12px;
+  }
+  #mobile-overflow-menu button {
+    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    background: transparent; border: none; color: var(--mc-text); padding: 10px 12px;
+    font-size: 13.5px; font-weight: 500; border-radius: 9px; cursor: pointer;
+  }
+  #mobile-overflow-menu hr { border: 0; border-top: 1px solid #24364d; margin: 4px 8px; }
+
+  /* Long-Press Bottom Action Sheet */
+  #node-context-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1300;
+    display: flex; align-items: flex-end; justify-content: center;
+  }
+  #node-context-backdrop[hidden] { display: none !important; }
+  #node-context-sheet {
+    width: 100%; max-width: 500px; background: #131d2b;
+    border-top: 1px solid #24364d; border-radius: 20px 20px 0 0;
+    padding: 12px 16px calc(18px + env(safe-area-inset-bottom)) 16px;
+  }
+  .ncs-handle { width: 36px; height: 4px; background: #334155; border-radius: 2px; margin: 0 auto 12px auto; }
+  #ncs-title { font-size: 16px; font-weight: 700; color: #fff; margin-bottom: 10px; }
+  #node-context-sheet button {
+    display: flex; align-items: center; gap: 12px; width: 100%;
+    background: #192638; border: 1px solid #24364d; color: #f1f5f9;
+    padding: 12px 14px; border-radius: 12px; font-size: 14px; font-weight: 600;
+    margin-bottom: 8px; cursor: pointer;
+  }
+  #node-context-sheet button.ncs-cancel {
+    background: transparent; border-color: transparent; color: #94a3b8; justify-content: center;
+  }
+
+  /* Main Scrollable Content Area (Auto-adjusts below header) */
+  #app-main-scroll {
+    position: fixed !important;
+    top: calc(96px + env(safe-area-inset-top)) !important;
+    bottom: calc(66px + env(safe-area-inset-bottom)) !important;
+    left: 0 !important; right: 0 !important;
+    overflow-y: auto !important; overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 12px 24px 12px !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Make inner Settings sub-tabs cleanly scrollable in portrait */
+  [role="tablist"], .settings-tabs, .sub-tabs {
+    display: flex !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    gap: 6px !important;
+    padding-bottom: 6px !important;
+    scrollbar-width: none !important;
+  }
+  [role="tablist"]::-webkit-scrollbar, .settings-tabs::-webkit-scrollbar { display: none !important; }
+  [role="tablist"] button, .settings-tabs button, .sub-tabs button {
+    flex: 0 0 auto !important;
+    padding: 6px 10px !important;
+    font-size: 11.5px !important;
+  }
+
+  /* Clean Contact & Channel Cards */
+  .contact-item, .node-item, .channel-item, .dm-item,
+  #nodes-list > div, #channels-list > div, .list-item {
+    background: var(--mc-surface) !important; border: 1px solid var(--mc-border) !important;
+    border-radius: 14px !important; padding: 11px 13px !important; margin-bottom: 9px !important;
+    display: flex !important; align-items: center !important; gap: 10px !important;
+    user-select: none; -webkit-user-select: none;
+  }
+  input[type="text"], input[type="search"], select {
+    background: var(--mc-surface) !important; border: 1px solid var(--mc-border) !important;
+    border-radius: 12px !important; color: var(--mc-text) !important;
+    padding: 9px 12px !important; font-size: 14px !important; max-width: 100% !important;
+  }
+  img, video, canvas, iframe { max-width: 100% !important; height: auto !important; border-radius: 10px; }
+
+  /* Pinned Static Bottom Navigation Bar */
+  #mobile-bottom-nav {
+    position: fixed !important; bottom: 0 !important; left: 0 !important; right: 0 !important; top: auto !important;
+    height: calc(66px + env(safe-area-inset-bottom));
+    padding: 6px 4px env(safe-area-inset-bottom) 4px;
+    background: #0a1018 !important; border-top: 1px solid #172233 !important;
+    display: grid !important; grid-template-columns: repeat(6, 1fr) !important;
+    align-items: center; z-index: 1000; box-sizing: border-box;
+  }
+  #mobile-bottom-nav button {
+    background: transparent !important; border: none !important; color: var(--mc-muted) !important;
+    display: flex !important; flex-direction: column !important;
+    align-items: center !important; justify-content: center !important;
+    gap: 3px; padding: 2px 0 !important; margin: 0 !important; min-width: 0 !important; cursor: pointer;
+  }
+  #mobile-bottom-nav .mbn-pill {
+    width: 44px; height: 26px; border-radius: 13px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #mobile-bottom-nav .mbn-pill svg {
+    width: 19px; height: 19px; stroke: currentColor; fill: none;
+    stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+  }
+  #mobile-bottom-nav button[aria-pressed="true"] .mbn-pill { background: var(--mc-blue) !important; color: #fff !important; }
+  #mobile-bottom-nav .mbn-label { font-size: 10.5px; font-weight: 500; white-space: nowrap; }
+  #mobile-bottom-nav button[aria-pressed="true"] .mbn-label { color: #fff !important; font-weight: 600; }
+}
+</style>
+
+</head><body data-theme="__INITIAL_THEME__"><script>(function(){try{var t=localStorage.getItem('meshcore-active-theme')||document.body.dataset.theme;if(t==='tron'||t==='tron2'){document.body.dataset.theme='tron';document.body.dataset.tronVariant=t==='tron2'?'tron2':'';}else if(t){document.body.dataset.theme=t;document.body.dataset.tronVariant='';}}catch(e){}})();</script>
 <header class="dashboard-header">
 <div class="brand-lockup"><img class="dashboard-logo" src="/dashboard-logo.png" alt="Dashboard logo"><div class="brand-copy"><span class="header-label">MESHCORE + OLLAMA</span><h1>DASHBOARD</h1></div></div>
 <section id="header-music" class="incoming-adverts" aria-label="Music stream" hidden><div class="incoming-adverts-heading"><h3>Psytrance</h3></div><button type="button" class="music-play-button" onclick="toggleMusic()">Play</button><input type="range" class="music-volume-slider" min="0" max="100" value="50" aria-label="Volume" oninput="setMusicVolume(this.value)"></section>
@@ -9489,6 +9960,155 @@ else document.addEventListener('DOMContentLoaded',pollFnb58Power);
 
 </script>
 <script src="/tak-mediamesh.js"></script>
+<script>
+(function(){
+  function detectMobileBrowser(){
+    var ua = navigator.userAgent || "";
+    var isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua) || window.innerWidth <= 820;
+    var isChrome = (/Chrome/i.test(ua) || /CriOS/i.test(ua)) && !/Edg|OPR/i.test(ua);
+    document.body.classList.toggle("is-mobile", isMobile);
+    document.body.classList.toggle("is-mobile-chrome", isMobile && isChrome);
+  }
+  window.addEventListener("DOMContentLoaded", detectMobileBrowser);
+  window.addEventListener("resize", detectMobileBrowser);
+})();
+</script>
+<script id="mobile-native-js">
+(function(){
+  var ICONS = {
+    dms: '<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+    channels: '<svg viewBox="0 0 24 24"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg>',
+    map: '<svg viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>',
+    energy: '<svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+    sdr: '<svg viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>',
+    settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>'
+  };
+
+  function wrapMainContent(){
+    if(document.getElementById('app-main-scroll')) return;
+    var wrap = document.createElement('div');
+    wrap.id = 'app-main-scroll';
+    var skip = {'mobile-app-header':1,'mobile-bottom-nav':1,'mobile-overflow-menu':1,'node-context-backdrop':1};
+    Array.from(document.body.children).forEach(function(el){
+      if(!skip[el.id] && el.tagName !== 'SCRIPT' && el.tagName !== 'STYLE') wrap.appendChild(el);
+    });
+    document.body.appendChild(wrap);
+  }
+
+  function initMobileUI(){
+    if(document.getElementById('mobile-bottom-nav')) return;
+    wrapMainContent();
+
+    var hdr = document.createElement('header');
+    hdr.id = 'mobile-app-header';
+    hdr.innerHTML =
+      '<div class="mh-top-row">' +
+        '<div class="mh-left"><button type="button" id="mobile-header-back">&#8249;</button><div id="mobile-header-title">DMs &amp; Contacts</div></div>' +
+        '<div class="mh-right"><span id="mht-conn-badge">&#128994; Connected</span><button type="button" id="mobile-overflow-btn">&#8942;</button></div>' +
+      '</div>' +
+      '<div id="mh-telemetry-bar">' +
+        '<span class="mht-pill">&#128267; Radio: <span id="mht-rbatt">100%</span></span>' +
+        '<span class="mht-pill">&#9889; Sys: <span id="mht-sbatt">--</span></span>' +
+        '<span class="mht-pill">&#128200; Day/Tot: <span id="mht-cons">--</span></span>' +
+        '<span class="mht-pill" id="mht-weather">&#9729; --</span>' +
+        '<span class="mht-pill" id="mht-clock">--:--</span>' +
+      '</div>';
+    document.body.prepend(hdr);
+    var menu = document.createElement('div');
+    menu.id = 'mobile-overflow-menu';
+    menu.hidden = true;
+    menu.innerHTML =
+      '<div class="menu-sec">Device &amp; Radio</div>' +
+      '<button type="button" data-mview="device-settings">&#128268; Device Settings</button>' +
+      '<button type="button" data-mact="zero">&#128225; Zero Hop Advert</button>' +
+      '<button type="button" data-mact="flood">&#128246; Flood Advert</button><hr>' +
+      '<div class="menu-sec">Node &amp; Diagnostics</div>' +
+      '<button type="button" data-mview="analyzer">&#128202; RX Packet Log</button>' +
+      '<button type="button" data-mview="map">&#128506; Classic Map</button>';
+    document.body.appendChild(menu);
+
+    var sheetWrap = document.createElement('div');
+    sheetWrap.id = 'node-context-backdrop';
+    sheetWrap.hidden = true;
+    sheetWrap.innerHTML =
+      '<div id="node-context-sheet"><div class="ncs-handle"></div><div id="ncs-title">Node Actions</div>' +
+      '<button type="button" data-nact="dm">&#128172; Send Direct Message</button>' +
+      '<button type="button" data-nact="ping">&#128225; Ping / Trace Route</button>' +
+      '<button type="button" data-nact="telem">&#9889; Request Telemetry</button>' +
+      '<button type="button" data-nact="copy">&#128203; Copy Node Name / ID</button>' +
+      '<button type="button" class="ncs-cancel" data-nact="close">Cancel</button></div>';
+    document.body.appendChild(sheetWrap);
+
+    var activeTarget = null, pressTimer = null;
+    sheetWrap.onclick = function(e){ if(e.target === sheetWrap) sheetWrap.hidden = true; };
+    sheetWrap.querySelectorAll('[data-nact]').forEach(function(btn){
+      btn.onclick = function(){
+        var act = btn.dataset.nact; sheetWrap.hidden = true;
+        if(!activeTarget || act === 'close') return;
+        if(act === 'dm') activeTarget.el.click();
+        else if(act === 'copy' && navigator.clipboard) navigator.clipboard.writeText(activeTarget.name);
+        else fetch('/api/node_action', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:act,target:activeTarget.name})}).catch(function(){});
+      };
+    });
+    document.addEventListener('touchstart', function(e){
+      var card = e.target.closest('.contact-item, .node-item, #nodes-list > div');
+      if(!card) return;
+      pressTimer = setTimeout(function(){
+        var name = (card.innerText || 'Node').split('\n')[0].trim();
+        activeTarget = {el: card, name: name};
+        document.getElementById('ncs-title').textContent = name;
+        sheetWrap.hidden = false;
+      }, 450);
+    }, {passive: true});
+    ['touchend','touchmove','touchcancel'].forEach(function(ev){ document.addEventListener(ev, function(){ clearTimeout(pressTimer); }, {passive: true}); });
+    document.getElementById('mobile-header-back').onclick = function(){ if(typeof showView==='function') showView('nodes'); syncMobileUI('nodes'); };
+    document.getElementById('mobile-overflow-btn').onclick = function(e){ e.stopPropagation(); menu.hidden = !menu.hidden; };
+    document.addEventListener('click', function(){ menu.hidden = true; });
+    menu.querySelectorAll('[data-mview]').forEach(function(b){ b.onclick = function(){ menu.hidden=true; var v=b.dataset.mview; if(typeof showView==='function') showView(v); syncMobileUI(v); }; });
+    menu.querySelectorAll('[data-mact]').forEach(function(b){ b.onclick = function(){ menu.hidden=true; fetch('/api/advert',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({flood:b.dataset.mact==='flood'})}).catch(function(){}); }; });
+
+    var nav = document.createElement('nav');
+    nav.id = 'mobile-bottom-nav';
+    var tabs = [
+      {view:'nodes',label:'DMs',icon:ICONS.dms},{view:'channels',label:'Channels',icon:ICONS.channels},
+      {view:'livemap',label:'Map',icon:ICONS.map},{view:'energy',label:'Energy',icon:ICONS.energy},
+      {view:'openwebrx',label:'SDR',icon:ICONS.sdr},{view:'settings',label:'Settings',icon:ICONS.settings}
+    ];
+    nav.innerHTML = tabs.map(function(t,i){ return '<button type="button" data-mtab="'+t.view+'" aria-pressed="'+(i===0?'true':'false')+'"><span class="mbn-pill">'+t.icon+'</span><span class="mbn-label">'+t.label+'</span></button>'; }).join('');
+    document.body.appendChild(nav);
+    nav.querySelectorAll('[data-mtab]').forEach(function(b){ b.onclick = function(){ var v=b.dataset.mtab; if(v==='settings'&&typeof loadLedBannerSettings==='function') loadLedBannerSettings(); if(typeof showView==='function') showView(v); syncMobileUI(v); }; });
+    syncMobileUI('nodes');
+  }
+
+  function syncMobileUI(view){
+    var titles = {nodes:'DMs & Contacts',channels:'Channels',livemap:'Map',energy:'Energy',openwebrx:'SDR',settings:'App Settings','device-settings':'Device Settings',analyzer:'RX Log',map:'Classic Map'};
+    var hdr = document.getElementById('mobile-app-header'), tEl = document.getElementById('mobile-header-title');
+    if(tEl && titles[view]) tEl.textContent = titles[view];
+    if(hdr) hdr.classList.toggle('is-subview', view==='device-settings'||view==='analyzer');
+    document.querySelectorAll('#mobile-bottom-nav [data-mtab]').forEach(function(b){ b.setAttribute('aria-pressed', String(b.dataset.mtab===view)); });
+  }
+
+  function updateTelemetry(){
+    var clk = document.getElementById('mht-clock');
+    if(clk) clk.textContent = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    var rStat = document.getElementById('radio_status') || document.getElementById('gateway_status');
+    var badge = document.getElementById('mht-conn-badge');
+    if(badge){
+      var txt = (rStat && rStat.textContent ? rStat.textContent : 'connected').toLowerCase();
+      var off = txt.indexOf('disconn')!==-1 || txt.indexOf('offline')!==-1 || txt.indexOf('error')!==-1;
+      badge.classList.toggle('is-disconnected', off);
+      badge.innerHTML = off ? '&#128308; Disconnected' : '&#128994; Connected';
+    }
+    [['gateway_battery','mht-rbatt'],['system_battery','mht-sbatt'],['sys_battery','mht-sbatt'],['power_consumption','mht-cons'],['weather_info','mht-weather']].forEach(function(p){
+      var s = document.getElementById(p[0]), d = document.getElementById(p[1]);
+      if(s && d && s.textContent.trim()) d.textContent = s.textContent.trim();
+    });
+  }
+
+  window.addEventListener('DOMContentLoaded', function(){ initMobileUI(); updateTelemetry(); setInterval(updateTelemetry, 2000); });
+})();
+</script>
+
 </body></html>'''
 
 
